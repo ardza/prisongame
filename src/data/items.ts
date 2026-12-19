@@ -39,6 +39,15 @@ export const ITEMS: Record<string, ItemDef> = {
   letter: { id: 'letter', name: 'Sealed Letter', desc: 'Addressed to Mara Quint, Harbor Ledger newspaper.', icon: 'paper', color: '#f5f0e1', value: 0, story: true },
 };
 
+// ───────── prison economy goods (systems pass) ─────────
+Object.assign(ITEMS, {
+  hooch: { id: 'hooch', name: 'Pruno', desc: 'Fermented fruit and bread in a sandwich bag. Tastes like regret. Mood +20, Energy −10.', icon: 'coffee', color: '#b8a03a', contraband: true, mood: 20, energy: -10, value: 18 },
+  magazine: { id: 'magazine', name: 'Glossy Magazine', desc: 'Cars, boats, beaches. Somebody\'s already circled the boats. Mood +12.', icon: 'book', color: '#c2457a', contraband: true, mood: 12, value: 12 },
+  cards: { id: 'cards', name: 'Deck of Cards', desc: 'Soft as cloth from handling. The jack of spades is a hand-drawn replacement.', icon: 'card', color: '#f1ede2', mood: 4, value: 6 },
+  parcel: { id: 'parcel', name: 'The Clerk\'s Parcel', desc: 'Wrapped in a sock, taped twice. Heavier than it looks. Hold it two nights. Don\'t lose it.', icon: 'package', color: '#6e2a24', contraband: true, value: 0 },
+  dropbag: { id: 'dropbag', name: 'Drop Bag', desc: 'Came over the south fence wrapped in a sweatshirt. Somebody paid for this.', icon: 'package', color: '#3a4a5a', contraband: true, value: 30 },
+} as Record<string, ItemDef>);
+
 export interface Recipe { out: string; needs: string[]; bench?: boolean; minInt?: number; learned?: string; }
 export const RECIPES: Recipe[] = [
   { out: 'lockpick', needs: ['wire', 'toothbrush'], minInt: 20 },

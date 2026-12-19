@@ -9,6 +9,7 @@ import { drawPortrait } from '../render/people';
 import { itemIcon } from './icons';
 import { MAP_W, MAP_H, T, TILE } from '../world/map';
 import { FLOOR_COLORS } from '../render/textures';
+import { fxFrame, renderFactionsTab, shopPacksButton } from './factionsui';
 
 const SHOPS: Record<string, { title: string; items: { id: string; price: number; need?: (g: Game) => boolean }[]; buys?: boolean }> = {
   wrench: { title: 'Wrench\'s Workshop Stock', items: [
@@ -80,6 +81,7 @@ export class HUD implements UIHooks {
     if (it && !this.modal) { this.prompt.classList.remove('hidden'); this.prompt.innerHTML = `<kbd>E</kbd>${it.label}`; }
     else this.prompt.classList.add('hidden');
     this.sleepfx.classList.toggle('hidden', !g.player.sleeping);
+    fxFrame(this, g);
   }
 
   // ───────── hooks ─────────
@@ -212,6 +214,7 @@ export class HUD implements UIHooks {
         const b = el('button', 'btn', 'Buy') as HTMLButtonElement; b.disabled = !!locked || g.money < price;
         b.onclick = () => { if (g.give(it.id)) { g.money -= price; g.addRel(key, 1); render(); } };
         row.appendChild(b); c.appendChild(row);
+        if (!locked) shopPacksButton(g, row, it.id, price, render);
       }
       if (s.buys) {
         c.appendChild(el('h3', '', 'Sell'));
@@ -304,7 +307,7 @@ export class HUD implements UIHooks {
       p.innerHTML = '<button class="close-x">✕</button><h2>Journal</h2>';
       p.querySelector('.close-x')!.addEventListener('click', () => this.closeModal());
       const tabs = el('div', 'tabs');
-      for (const [k, n] of [['story', 'Story'], ['plans', 'Escape Plans'], ['people', 'People'], ['record', 'Record']]) { const b = el('button', 'tab' + (tab === k ? ' on' : ''), n); b.onclick = () => { tab = k; render(); }; tabs.appendChild(b); }
+      for (const [k, n] of [['story', 'Story'], ['plans', 'Escape Plans'], ['people', 'People'], ['factions', 'Factions'], ['record', 'Record']]) { const b = el('button', 'tab' + (tab === k ? ' on' : ''), n); b.onclick = () => { tab = k; render(); }; tabs.appendChild(b); }
       p.appendChild(tabs);
       const c = el('div', 'content');
       if (tab === 'story') {
@@ -334,6 +337,8 @@ export class HUD implements UIHooks {
           const info = el('div', '', `<div class="nm">${n.nick ? `"${n.nick}" ` : ''}${n.name}</div><div class="ti">${n.title}</div><p>${n.bio}</p><div class="relbar"><i style="left:50%;width:${Math.abs(r) / 2}%;${r < 0 ? `transform:translateX(-100%);background:var(--red)` : 'background:var(--green)'}"></i></div>`);
           row.append(cv, info); c.appendChild(row);
         }
+      } else if (tab === 'factions') {
+        renderFactionsTab(g, c);
       } else {
         c.innerHTML = `<div class="desc" style="font-size:16px;line-height:2">Name: <b>${g.profile.name}</b> · GW-${g.profile.number}<br>Days served: <b>${g.day}</b> · Release in <b>${g.sentence}</b> days<br>Infractions: <b>${g.infractions}</b> · Guard heat: <b>${Math.round(g.heat)}</b><br>Commissary: <b>$${g.money}</b> · Job: <b>${g.player.job || 'none'}</b></div>`;
       }

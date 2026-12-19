@@ -37,6 +37,19 @@ export const NAMED: NamedNPC[] = [
     ap: { skin: '#5e3b25', hairStyle: 8, hairColor: '#141210', facial: 0, build: 1, mark: 0, outfit: 'nurse' } },
 ];
 
+// ───────── faction leaders (systems pass) ─────────
+NAMED.push(
+  { key: 'clerk', name: 'Felix Rennick', nick: 'Clerk', title: 'Keeps the Table\'s books', kind: 'inmate', cell: 10, haunt: 'canteen',
+    bio: 'Former pharmacist. Filled prescriptions nobody wrote. Keeps Viktor\'s books in his head because paper can be read. Lends money at twenty percent a week and calls it weather.',
+    ap: { skin: '#e8b994', hairStyle: 1, hairColor: '#6b4226', facial: 0, build: 0, mark: 4, outfit: 'inmate', number: '12409', accent: '#b8322a' }, speed: 55 },
+  { key: 'gaff', name: 'Cole Mattingly', nick: 'Gaff', title: 'Runs Pier Nine', kind: 'inmate', cell: 8, haunt: 'court',
+    bio: 'Twenty-six. Grew up hauling nets under the Ninth Street pier for men who never paid him on time. Smart enough to be dangerous, young enough not to know the difference. Calls Viktor "the landlord."',
+    ap: { skin: '#b07a4f', hairStyle: 2, hairColor: '#d6b26b', facial: 1, build: 1, mark: 1, outfit: 'inmate', number: '38116', accent: '#e8812c' }, speed: 72 },
+  { key: 'sol', name: 'Solomon Fairley', nick: 'Brother Sol', title: 'Elder of the Long Count', kind: 'inmate', cell: 1, haunt: 'garden',
+    bio: 'Sixty-one. Longshoreman, then a man who killed another man in 1989 — he says so out loud, every day, so he never gets used to it. Keeps the garden, keeps the peace, keeps count.',
+    ap: { skin: '#3f271a', hairStyle: 7, hairColor: '#e9e4da', facial: 2, build: 2, mark: 0, outfit: 'inmate', number: '00918', accent: '#5f9e4f' }, speed: 48 },
+);
+
 export const FIRST = ['Marcus', 'Dale', 'Ray', 'Luis', 'Terrence', 'Sam', 'Earl', 'Victor', 'Andre', 'Cody', 'Wes', 'Omar', 'Pete', 'Glenn', 'Hector', 'Ike', 'Nate', 'Rudy', 'Shawn', 'Tomas', 'Abe', 'Curtis', 'Benny', 'Lou'];
 export const LAST = ['Haines', 'Ortega', 'Bishop', 'Kowalski', 'Reyes', 'Doyle', 'Fitch', 'Mabry', 'Quinn', 'Sato', 'Tully', 'Wade', 'Yates', 'Booker', 'Crane', 'Delgado', 'Ennis', 'Graves', 'Holt', 'Lyle'];
 export const NICKS = ['Smokes', 'Deacon', 'Tiny', 'Spider', 'Lucky', 'Preacher', 'Cuffs', 'Shy', 'Domino', 'Mouse', 'Two-Step', 'Rooster'];

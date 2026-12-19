@@ -10,6 +10,7 @@ import { RNG, clamp, dist, angleDiff } from '../core/util';
 import { Input } from '../core/input';
 import { Cutscene } from './cutscene';
 import { jonahNightScene, ledgerScene, daylightScene, getawayScene } from './scenes';
+import { Underworld } from './underworld';
 
 export interface Profile { name: string; number: string; backstory: string; ap: Appearance }
 export type Notice = 'info' | 'good' | 'warn' | 'bad';
@@ -62,11 +63,13 @@ export class Game {
   lastInteract: { label: string; fn: () => void } | null = null;
   /** in-engine cutscenes (story beats); while active, player input is off */
   scene = new Cutscene(this);
+  uw!: Underworld;
 
   constructor(public profile: Profile, public ui: UIHooks, save?: any) {
     const bs = BACKSTORIES.find((b) => b.id === profile.backstory) || BACKSTORIES[0];
     this.stats = { ...bs.stats }; this.money = bs.money; this.sentence = bs.days;
     this.spawnAll();
+    this.uw = new Underworld(this);
     this.inv[0] = 'toothbrush'; this.inv[1] = 'soap';
     for (const [x, y] of [[9.5, 8.5], [85.5, 8.5], [9.5, 64.5], [85.5, 64.5]]) {
       this.searchlights.push({ x: x * TILE + 16, y: y * TILE + 16, cx: 0, cy: 0, r: 2.6 * TILE, a: this.rng.range(0, 6.28), spd: this.rng.range(0.25, 0.4) });
@@ -172,6 +175,7 @@ export class Game {
       else if (d.lock === 'none') d.locked = false;
       else d.locked = true;
     }
+    this.uw?.afterSchedule();
     if (initial) return;
   }
 
@@ -216,6 +220,7 @@ export class Game {
     if (n.hunger <= 0) this.player.hp = clamp(this.player.hp - 0.05, 1, 100);
     this.heat = clamp(this.heat - 0.01, 0, 100);
     if (this.player.hp < 100 && !this.player.sleeping) this.player.hp = clamp(this.player.hp + 0.01, 0, 100);
+    this.uw.onMinute(t);
   }
 
   private newDay() {
@@ -223,6 +228,7 @@ export class Game {
   }
 
   private morning() {
+    this.uw.onMorning();
     // sentence credit
     const good = this.dayLog.morning && this.dayLog.evening && this.dayLog.clean && (!this.player.job || this.dayLog.worked);
     const credit = this.day > 1 ? 1 + (good ? 1 : 0) : 0;
@@ -238,7 +244,8 @@ export class Game {
 
   private shakedown() {
     const chance = 0.1 + this.heat / 200;
-    if (!this.rng.chance(chance)) return;
+    const plan = this.uw.guards.shakedownPlan();
+    if (plan === false || (plan === null && !this.rng.chance(chance))) return;
     const found = this.stash.filter((i) => ITEMS[i].contraband && !ITEMS[i].story);
     let msg = 'Cell shakedown this morning.';
     if (found.length) {
@@ -324,6 +331,7 @@ export class Game {
   }
   roomLightsOn(r: Room | null) {
     if (!r || !r.indoor) return false;
+    if (this.uw?.blackout) return false;
     const t = this.time % 1440;
     const night = t >= 1320 || t < 360;
     if (!night) return true;
@@ -390,6 +398,7 @@ export class Game {
     this.updatePlayer(dt, input);
     // npcs
     for (const p of this.people) if (p !== this.player && !p.hidden && !this.scene.owns(p)) this.updateNPC(p, dt);
+    this.uw.update(dt);
     // doors
     for (const d of this.map.doors) {
       if (d.forcedOpen) d.forcedOpen = Math.max(0, d.forcedOpen - dt);
@@ -459,14 +468,15 @@ export class Game {
   }
 
   private updateFrisk(dt: number) {
-    if (this.heat < 35 || this.disguised) return;
+    if (this.heat < this.uw.guards.friskFloor() || this.disguised) return;
     for (const g of this.people) {
       if (g.kind !== 'guard' || g.hidden || g.gstate === 'chase') continue;
       if (dist(g.x, g.y, this.player.x, this.player.y) > 40) continue;
+      if (this.uw.guards.friskSkip(g)) continue;
       const last = this.frisked.get(g.id) || -999;
       if (this.time - last < 120) continue;
       this.frisked.set(g.id, this.time);
-      const chance = (this.heat / 100) * (this.profile.backstory === 'grifter' ? 0.35 : 0.6);
+      const chance = (this.heat / 100) * (this.profile.backstory === 'grifter' ? 0.35 : 0.6) * this.uw.guards.friskMul(g);
       if (!this.rng.chance(chance)) continue;
       const contra = this.inv.filter((i) => i && ITEMS[i].contraband) as string[];
       g.bark = 'Hold it. Arms out.'; g.barkT = 2.5;
@@ -496,11 +506,12 @@ export class Game {
       const who = best;
       const name = who.nick ? `${who.nick}` : who.name;
       if (who.sleeping) return (this.lastInteract = null);
-      return (this.lastInteract = { label: `Talk to ${name}`, fn: () => this.talk(who) });
+      return (this.lastInteract = { label: `Talk to ${name}${this.uw.tag(who)}`, fn: () => this.talk(who) });
     }
     // objects & doors around facing tile
     const tx = Math.floor(fx / TILE), ty = Math.floor((fy + 8) / TILE);
     const cand: { x: number; y: number }[] = [{ x: tx, y: ty }, { x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) }];
+    for (const c of cand) { const ux = this.uw.interact(c.x, c.y); if (ux) return (this.lastInteract = ux); }
     for (const c of cand) {
       const o = this.map.objGrid[c.y * MAP_W + c.x];
       if (o) { const it = this.objInteract(o); if (it) return (this.lastInteract = it); }
@@ -527,6 +538,7 @@ export class Game {
     const pr = this.period.id;
     const ownCell = o.tag === `cell${this.player.cell}`;
     const job = this.player.job;
+    const ux = this.uw.objInteract(o); if (ux) return ux;
     const workHere = (j: string, label: string) => job === j && pr === 'work' ? { label, fn: () => this.work(j) } : null;
     switch (o.kind) {
       case 'bunk':
@@ -682,6 +694,7 @@ export class Game {
 
   useSlot(i: number) {
     const id = this.inv[i]; if (!id) return;
+    if (this.uw.use(id)) return;
     const it = ITEMS[id];
     if (id === 'uniform') { this.disguised = !this.disguised; this.player.ap = { ...this.player.ap, outfit: this.disguised ? 'disguised' : 'inmate' }; this.notify(this.disguised ? 'You put on the guard uniform. Don\'t let anyone get a close look.' : 'You take off the uniform.', 'warn'); if (this.disguised) this.flags.illegalUntil = performance.now() + 1500; return; }
     if (id === 'book') { if (this.flags.read_day === this.day) return this.notify('You\'ve read enough for today.'); this.action('Reading', 4, () => { this.flags.read_day = this.day; const g = this.stats.int < 40 ? 3 : 1.5; this.stats.int = clamp(this.stats.int + g * (this.profile.backstory === 'accountant' ? 1.3 : 1), 0, 100); this.mood(5); this.notify(`Intellect +${g}`, 'good'); }); return; }
@@ -724,6 +737,7 @@ export class Game {
     if (npc.gstate === 'chase') return;
     npc.dir = Math.atan2(this.player.y - npc.y, this.player.x - npc.x);
     npc.talkCd = 4;
+    if (this.uw.talk(npc)) return;
     if (npc.key && DIALOGUE[npc.key]) { this.ui.dialogue(this, npc, npc.key); return; }
     this.ui.dialogue(this, npc, null);
     if (!this.flags[`chat_${npc.id}_${this.day}`]) { this.flags[`chat_${npc.id}_${this.day}`] = true; if (this.rng.chance(0.3)) this.trainCha(0.5); }
@@ -738,6 +752,7 @@ export class Game {
     for (const o of this.people) { if (o === att || o.hidden || o.ko > 0) continue; const d = dist(fx, fy, o.x, o.y); if (d < bd) { bd = d; target = o; } }
     att.walk += 1;
     if (!target) return;
+    if (att === this.player) this.uw.onPlayerHit(target);
     const str = att === this.player ? this.stats.str * (this.profile.backstory === 'brawler' ? 1.3 : 1) : att.key === 'brick' ? 40 : 25;
     const dmg = 6 + str / 5 + this.rng.range(0, 5);
     target.hp -= dmg; target.flash = 1;
@@ -753,6 +768,7 @@ export class Game {
   }
 
   private knockout(p: Person, by: Person) {
+    this.uw.onKO(p, by);
     p.hp = 0; p.ko = p === this.player ? 3 : 25; p.hostile = false;
     if (p === this.player) {
       this.notify('You blacked out.', 'bad');
@@ -835,6 +851,7 @@ export class Game {
     const cellSpot = () => { const c = this.map.cells[(p.cell || 1) - 1]; return { x: c.x + 1 + (p.id % 2), y: c.y + 1, tag: 'cell' }; };
     const pickSpot = (name: string) => { const arr = S[name]; if (!arr) return null; const s = arr[(p.id * 7 + Math.floor(this.time / 45)) % arr.length]; return { ...s, tag: name }; };
     if (p.kind === 'inmate') {
+      const fg = this.uw.goal(p); if (fg) return fg;
       if (pr === 'lockdown' || pr === 'rollcall') return cellSpot();
       if (pr === 'meal') return t % 60 < 15 ? pickSpot('servingLine') : pickSpot('canteenSeat');
       if (pr === 'work') { if (p.job) return pickSpot(`job_${p.job}`) || pickSpot('library'); return pickSpot(p.id % 3 ? 'blockFloor' : 'library'); }
@@ -922,6 +939,7 @@ export class Game {
   suspicion(g: Person): number {
     const pl = this.player;
     if (pl.ko > 0 || this.flags.busting || this.scene.active) return 0;
+    if (this.uw.guards.blind(g)) return 0;
     const d = dist(g.x, g.y, pl.x, pl.y);
     const close = d < 2.4 * TILE;
     const r = this.roomOf(pl);
@@ -1005,6 +1023,7 @@ export class Game {
       v: 1, profile: this.profile, day: this.day, time: this.time, money: this.money, stats: this.stats, needs: this.needs, heat: this.heat,
       sentence: this.sentence, infractions: this.infractions, inv: this.inv, stash: this.stash, flags: this.flags, rels: this.rels,
       plans: [...this.plans], dig: this.dig, job: this.player.job, px: this.player.x, py: this.player.y, cut: [...this.cutFence], hp: this.player.hp,
+      fx: this.uw.save(),
     };
   }
   private load(s: any) {
@@ -1016,6 +1035,7 @@ export class Game {
     if (this.flags.jonah_taken) { const j = this.npc('jonah'); if (j) { j.hidden = true; j.x = -999; } }
     if (this.flags.viktor_deal === 'refused' && !this.flags.brick_settled) this.makeHostile('brick');
     this.flags.busting = false;
+    this.uw.load(s.fx);
   }
   autosave() { if (!this.ended) localStorage.setItem('greywater_save', JSON.stringify(this.serialize())); }
 }
