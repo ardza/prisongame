@@ -1773,7 +1773,7 @@ function drawFloored(ctx: CanvasRenderingContext2D, p: Person, a: Anim, x: numbe
   ctx.restore();
   const hx = x + Math.sin(ang) * 30, hy = y - Math.cos(ang) * 30;
   a.hx = hx; a.hy = hy;
-  if (flat > 0.95 && p.ko > 0) { // dizzy stars
+  if (flat > 0.95 && p.ko > 0 && !p.dead) { // dizzy stars (not for the dead)
     for (let i = 0; i < 3; i++) {
       const w = t * 4 + i * 2.1;
       const sx = hx + Math.cos(w) * 8, sy = hy - 6 + Math.sin(w) * 3;

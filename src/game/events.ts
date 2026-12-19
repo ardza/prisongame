@@ -139,7 +139,7 @@ export class Events {
     p.hidden = false;
     const g = this.g;
     if (quiet) { const c = g.map.cells[(p.cell || 6) - 1]; p.x = (c.x + 2) * TILE + 16; p.y = (c.y + 1) * TILE + 16; }
-    else { p.x = 74 * TILE + 16; p.y = 24 * TILE + 16; p.bark = '...Which way is Block A?'; p.barkT = 4; }
+    else { p.x = 74 * TILE + 16; p.y = 24 * TILE + 16; p.bark = '...Which way is Block B?'; p.barkT = 4; }
   }
 
   // ── drop ──

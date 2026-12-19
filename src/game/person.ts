@@ -15,6 +15,8 @@ export interface Person {
   // social
   rel: number; hostile?: boolean; attackCd: number; talkCd: number; carry?: boolean; hidden?: boolean;
   stuck: number; lastX: number; lastY: number;
+  /** set by Population.kill(): the body stays down until the stretcher takes it */
+  dead?: boolean;
   /** label of the timed action the player is performing (valid while game.busyT > 0) */
   act?: string;
   /** render-side animation state (owned by render/people.ts) */

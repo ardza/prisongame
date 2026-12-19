@@ -1,5 +1,5 @@
 import { writeSave, SlotId } from './saves';
-import { WorldMap, TILE, MAP_W, MAP_H, T, Door, Obj, Room } from '../world/map';
+import { WorldMap, TILE, MAP_W, MAP_H, T, Door, Obj, Room, PERIM } from '../world/map';
 import { findPath } from '../world/pathfind';
 import { makePerson, Person } from './person';
 import { NAMED, FIRST, LAST, NICKS, GUARD_NAMES, INMATE_BARKS, GUARD_BARKS } from '../data/characters';
@@ -16,6 +16,7 @@ import { Ambient } from './ambient';
 import { Guide } from './guide';
 import { Hoops } from './hoops';
 import { Pecking } from './pecking';
+import { Population } from './population';
 
 export interface Profile { name: string; number: string; backstory: string; ap: Appearance }
 export type Notice = 'info' | 'good' | 'warn' | 'bad';
@@ -76,6 +77,8 @@ export class Game {
   guide = new Guide(this);
   /** yard basketball + the respect / pecking-order system (src/game/hoops.ts, src/game/pecking.ts) */
   peck!: Pecking; hoops!: Hoops;
+  /** Block B, extra officers, sim level-of-detail and turnover (deaths, releases, the ferry) */
+  pop!: Population;
 
   constructor(public profile: Profile, public ui: UIHooks, save?: any) {
     if (save?.seed) this.rng = new RNG(save.seed); // same generic inmates (names, cells, gangs) as when saved
@@ -86,6 +89,7 @@ export class Game {
     this.uw = new Underworld(this);
     this.peck = new Pecking(this); this.hoops = new Hoops(this);
     this.hoops.onBet((cash) => { const cut = this.uw.crew.courtCut(); if (cut && cash > 0) this.uw.crew.s.take += Math.round(cash * cut); }); // your crew runs the court book: a cut of every stake
+    this.pop = new Population(this);
     this.inv[0] = 'toothbrush'; this.inv[1] = 'soap';
     for (const [x, y] of [[9.5, 8.5], [85.5, 8.5], [9.5, 64.5], [85.5, 64.5]]) {
       this.searchlights.push({ x: x * TILE + 16, y: y * TILE + 16, cx: 0, cy: 0, r: 2.6 * TILE, a: this.rng.range(0, 6.28), spd: this.rng.range(0.25, 0.4) });
@@ -112,7 +116,8 @@ export class Game {
     const occupied: Record<number, number> = {};
     for (const per of this.people) if (per.cell) occupied[per.cell] = (occupied[per.cell] || 0) + 1;
     const jobs = ['laundry', 'kitchen', 'workshop', undefined, undefined];
-    for (let c = 1; c <= this.map.cells.length; c++) {
+    const aCells = this.map.cells.filter((c) => c.block === 'A').length; // Block B is filled by Population (its own seed, so old saves keep their faces)
+    for (let c = 1; c <= aCells; c++) {
       while ((occupied[c] || 0) < 2) {
         const slot = occupied[c] || 0;
         occupied[c] = slot + 1;
@@ -247,6 +252,7 @@ export class Game {
     if (this.player.hp < 100 && !this.player.sleeping) this.player.hp = clamp(this.player.hp + 0.01, 0, 100);
     this.uw.onMinute(t);
     this.peck.onMinute(t);
+    this.pop.onMinute(t);
     this.guide.onMinute(t);
   }
 
@@ -341,6 +347,7 @@ export class Game {
     if (d.tag === 'kitchenDoor' && p.job === 'kitchen' && this.time % 1440 >= 420 && this.time % 1440 < 1140) return true;
     if (!d.locked) return true;
     if (d.lock === 'yard' && p.y > d.y * TILE - 8) return true; // you can always come back inside from the yard
+    if (this.pop?.canPass(p, d)) return true;
     if (p.kind === 'player') {
       if (this.has('keycopy') && d.lock !== 'cell' && d.lock !== 'yard') return true;
       // staff doors open from the inside (push bar): once you're in, you can always get out
@@ -454,10 +461,11 @@ export class Game {
     // player
     this.updatePlayer(dt, input);
     // npcs
-    for (const p of this.people) if (p !== this.player && !p.hidden && !this.scene.owns(p) && !this.hoops.owns(p)) this.updateNPC(p, dt);
+    for (const p of [...this.people]) if (p !== this.player && !p.hidden && !this.scene.owns(p) && !this.hoops.owns(p)) { const ndt = this.pop.lodDt(p, dt); if (ndt > 0) this.updateNPC(p, ndt); }
     this.uw.update(dt);
     this.amb.update(dt);
     this.hoops.update(dt); this.peck.update(dt);
+    this.pop.update(dt);
     // doors
     for (const d of this.map.doors) {
       if (d.forcedOpen) d.forcedOpen = Math.max(0, d.forcedOpen - dt);
@@ -527,7 +535,7 @@ export class Game {
 
     // escape check: outside perimeter
     const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
-    if (!this.ended && (tx < 8 || tx > 87 || ty < 7 || ty > 66)) {
+    if (!this.ended && (tx < PERIM.x0 || tx > PERIM.x1 || ty < PERIM.y0 || ty > PERIM.y1)) {
       const route = this.disguised ? 'disguise' : 'wall';
       this.escape(route);
     }
@@ -856,6 +864,8 @@ export class Game {
     this.peck.onKO(p, by);
     this.uw.onKO(p, by);
     p.hp = 0; p.ko = p === this.player ? 3 : 25; p.hostile = false;
+    this.pop.onKO(p, by);
+    if (p.dead) return;
     if (p === this.player) {
       // beatings stack: three knockouts without time to heal (or one from someone who means it) and you don't wake up
       const inj = this.flags.injury = (this.flags.injury || 0) + 1;
@@ -945,6 +955,7 @@ export class Game {
     const t = this.time % 1440;
     const pr = this.period.id;
     const S = this.map.spots;
+    const pg = this.pop.goal(p); if (pg) return pg;
     const cellSpot = () => { const c = this.map.cells[(p.cell || 1) - 1]; return { x: c.x + 1 + (p.id % 2), y: c.y + 1, tag: 'cell' }; };
     const pickSpot = (name: string) => { const arr = S[name]; if (!arr) return null; const s = arr[(p.id * 7 + Math.floor(this.time / 45)) % arr.length]; return { ...s, tag: name }; };
     if (p.kind === 'inmate') {
@@ -995,7 +1006,11 @@ export class Game {
       const tx = cell.x, ty = cell.y + (p.id % 2);
       p.sleeping = true; p.x = tx * TILE + 16; p.y = ty * TILE + 24; p.moving = false; return;
     }
-    p.sleeping = false;
+    if (p.sleeping) { // step down off the bunk: sleepers lie on the (solid) bunk tile and used to wake up wedged in it, stuck all day
+      p.sleeping = false;
+      const c = p.cell ? this.map.cells[p.cell - 1] : null;
+      if (c) { p.x = (c.x + 1 + (p.id % 2)) * TILE + 16; p.y = (c.y + 1) * TILE + 16; p.path = []; }
+    }
     const goal = this.goalFor(p);
     p.goalTag = goal?.tag; // lets the renderer pose NPCs at their schedule spot (eating, lifting, working)
     if (goal) this.walkTo(p, goal.x, goal.y, dt);
@@ -1010,8 +1025,11 @@ export class Game {
     if (tx === gx && ty === gy) { p.moving = false; p.path = []; return true; }
     p.repath -= dt;
     if (!p.goal || p.goal.x !== gx || p.goal.y !== gy || (p.path.length === 0 && p.repath <= 0) || p.stuck > 1.2) {
+      if (!this.pop.pathOK()) { p.repath = 0; if (!p.path.length) { p.moving = false; return false; } } // over this frame's A* budget: keep the old path a frame longer
+      else {
       p.goal = { x: gx, y: gy }; p.stuck = 0; p.repath = 1.5 + Math.random();
       p.path = findPath(tx, ty, gx, gy, this.passableFor(p)) || [];
+      }
     }
     if (!p.path.length) { p.moving = false; return false; }
     const n = p.path[0];
@@ -1123,7 +1141,7 @@ export class Game {
       v: 1, seed: this.seed, profile: this.profile, day: this.day, time: this.time, money: this.money, stats: this.stats, needs: this.needs, heat: this.heat,
       sentence: this.sentence, infractions: this.infractions, inv: this.inv, stash: this.stash, flags: this.flags, rels: this.rels,
       plans: [...this.plans], dig: this.dig, job: this.player.job, px: this.player.x, py: this.player.y, cut: [...this.cutFence], hp: this.player.hp,
-      fx: this.uw.save(), yd: { hoops: this.hoops.save(), peck: this.peck.save() },
+      fx: this.uw.save(), yd: { hoops: this.hoops.save(), peck: this.peck.save() }, pop: this.pop.save(),
     };
   }
   private load(s: any) {
@@ -1138,6 +1156,7 @@ export class Game {
     this.flags.busting = false;
     this.uw.load(s.fx);
     this.hoops.load(s.yd?.hoops); this.peck.load(s.yd?.peck);
+    this.pop.load(s.pop);
   }
   autosave(label = 'Autosave') { if (!this.ended) writeSave('auto', this.serialize(), label); }
   /** why a manual save isn't allowed right now, or null if it is */

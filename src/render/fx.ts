@@ -162,7 +162,9 @@ class Fx {
     const cam0 = dt;
     dt = g.paused ? 0 : dt; // freeze animation & particles on the pause menu
     this.t += dt;
-    for (const p of g.people) if (!p.hidden) updateAnim(p, g, dt, this.emit);
+    // animation only for people on (or just off) screen: with ~65 actors most of the island is out of view
+    const hw = v.W / v.cam.zoom / 2 + 160, hh = v.H / v.cam.zoom / 2 + 160;
+    for (const p of g.people) if (!p.hidden && Math.abs(p.x - v.cam.x) < hw && Math.abs(p.y - v.cam.y) < hh) updateAnim(p, g, dt, this.emit);
     this.rewards(g);
 
     // screen states

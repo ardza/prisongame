@@ -107,6 +107,9 @@ export class Underworld {
     for (const p of g.people) if (p.kind === 'guard') this.guards.ensure(p);
   }
 
+  /** Put an inmate in a crew (ink + accent). Used by Population for Block B and ferry arrivals. */
+  enlist(p: Person, f: FID) { this.members.set(p.id, f); p.ap = { ...p.ap, accent: FACTIONS[f].accent, ink: f }; }
+
   // ───────────────────────── queries ─────────────────────────
   fidOf(p: Person | null | undefined): FID | null { return p ? this.members.get(p.id) || null : null; }
   stand(f: FID) { return this.s.stand[f]; }

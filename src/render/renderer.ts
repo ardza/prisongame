@@ -8,6 +8,7 @@ import { drawActor, personSortKey } from './people';
 import { drawDropBag, drawDropPulse } from '../ui/factionsui';
 import { pushHoops, drawHoopsScreen } from '../ui/hoopsui';
 import { fx } from './fx';
+import { pushPopDrawables } from './popfx';
 import { clamp, shade, hash2 } from '../core/util';
 
 const WALL_H = 26;
@@ -92,6 +93,7 @@ export class Renderer {
     }
     if (g.uw?.drop) list.push({ k: g.uw.drop.y, f: () => drawDropBag(ctx, g) });
     if (g.hoops) pushHoops(list, ctx, g);
+    pushPopDrawables(ctx, g, list, x0, x1, y0, y1);
     list.sort((a, b) => a.k - b.k);
     for (const it of list) it.f();
     fx.drawWorld(ctx, this);
@@ -508,7 +510,7 @@ export class Renderer {
       let clip: number[] | undefined;
       if (l.room) {
         const r = m.rooms.find((rr) => rr.id === l.room)!;
-        if (!g.roomLightsOn(r)) { if (r.id === 'cellblock' && night) I *= 0.35; else continue; }
+        if (!g.roomLightsOn(r)) { if ((r.id === 'cellblock' || r.id === 'cellblockB') && night) I *= 0.35; else continue; }
         clip = [r.x * TILE - 2, r.y * TILE - 24, r.w * TILE + 4, r.h * TILE + 26];
         if (r.id.startsWith('cell')) clip = [r.x * TILE, r.y * TILE - 22, r.w * TILE, r.h * TILE + 40];
       } else if (l.kind === 'flood') { I *= clamp(1.2 - day * 1.4, 0, 1); if (I <= 0.02) continue; }
