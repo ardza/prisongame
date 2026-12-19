@@ -61,7 +61,7 @@ export class HUD implements UIHooks {
       const txt = typeof o.text === 'function' ? o.text(g) : o.text;
       oh += `<div class="obj ${done ? 'done' : ''} ${o.optional ? 'opt' : ''}">${txt}</div>`;
     }
-    if (g.flags.ch === 5 && g.flags.letter_given) oh += `<div class="obj">Day ${g.flags.letter_day + 2}, 20:00 — word from the mainland</div>`;
+    if (g.flags.ch === 5 && g.flags.letter_given) oh += `<div class="obj">Day ${g.flags.letter_day + 2}, 08:00 — word from the mainland</div>`;
     if (g.flags.ch === 1 && g.day === 1) oh += `<div class="obj opt">Tip: you can also just serve your time — good behaviour shortens your sentence.</div>`;
     if (this.objectives.innerHTML !== oh) this.objectives.innerHTML = oh;
     // hotbar

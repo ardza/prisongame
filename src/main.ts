@@ -6,6 +6,7 @@ import { showCreator } from './ui/creator';
 import { HUD } from './ui/hud';
 import { Game, Profile } from './game/game';
 import { Renderer } from './render/renderer';
+import { arrivalScene } from './game/scenes';
 
 const ui = document.getElementById('ui')!;
 const bgCanvas = document.getElementById('bg') as HTMLCanvasElement;
@@ -73,11 +74,10 @@ function intro(profile: Profile) {
   ui.innerHTML = '';
   showBG('ferry');
   const lines = [
-    ['Thursday, 11:40 PM', 'The ferry to Greywater only runs at night. They told you that\'s for "operational reasons." You\'ve been in the system long enough to know that means nobody wants to watch.'],
-    ['', `"${profile.name}. Number ${profile.number}." Captain Rourke reads it off a clipboard without looking up. Rain runs off the brim of his cap. "Welcome to the rock."`],
-    ['', 'Warden Ezra Calloway meets the new arrivals at the gate, in a good coat, under a good umbrella. "Greywater doesn\'t keep men," he says, kindly, to no one in particular. "It keeps time."'],
-    ['', 'They give you a grey jumpsuit, a toothbrush, a bar of soap, and Cell 3. Somewhere below the walls, the sea keeps knocking, like it wants to be let in.'],
-    ['Day 1 — 6:05 AM', 'The lights buzz on. A kid with a nervous smile is watching you from the bunk above.'],
+    ['Thursday, 11:40 PM', 'The ferry to Greywater only runs at night. The paperwork calls that "operational." You\'ve been in the system long enough to know it means nobody wants to watch.'],
+    ['', `"${profile.name}. ${profile.number}." Captain Rourke reads it off a clipboard without looking up. Rain runs off the brim of his cap. He makes a small tick beside your name, the way a man counts crates.`],
+    ['', 'Warden Ezra Calloway meets the boat himself, in a good coat, under a good umbrella. He shakes every hand. His is warm and dry. "Greywater doesn\'t keep men," he says. "It keeps time."'],
+    ['', 'Grey jumpsuit. Toothbrush. A bar of soap that smells like a hospital. Cell 3. Somewhere below the walls the sea keeps knocking, like it wants to be let in.'],
   ];
   let i = 0;
   const card = el('div', 'card'); card.style.background = 'rgba(3,4,6,.55)';
@@ -110,7 +110,11 @@ function startGame(profile: Profile, save?: any) {
   let last = performance.now();
   const frame = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (!game.inMenu && !game.ended) {
+    if (game.scene.active && !game.inMenu) {
+      if (input.hit('escape', ' ')) game.scene.skip();
+      else if (input.hit('e', 'enter') || input.clicked) game.scene.advance();
+      input.pressed.clear(); input.clicked = false; // don't let the skip key also punch / interact this frame
+    } else if (!game.inMenu && !game.ended) {
       if (input.hit('escape')) hud.pause(game, () => settingsPanel(() => {}));
       else if (input.hit('i', 'tab')) hud.inventory(game);
       else if (input.hit('j')) hud.journal(game);
@@ -119,6 +123,12 @@ function startGame(profile: Profile, save?: any) {
     else if (hud.modal && input.hit('escape') && !hud.modal.querySelector('.card')) hud.closeModal();
     if (input.wheel) { renderer.cam.zoom = Math.max(1.25, Math.min(3.5, renderer.cam.zoom - input.wheel * 0.25)); settings.zoom = renderer.cam.zoom; saveSettings(); }
     game.update(dt, input);
+    // cutscene camera: pre-compensate the renderer's player-follow lerp so the camera lands on the scene focus
+    const f = game.scene.focus;
+    if (f) {
+      const k = Math.min(1, dt * 6);
+      if (k < 1) { renderer.cam.x = (f.x - k * game.player.x) / (1 - k); renderer.cam.y = (f.y - k * (game.player.y - 16)) / (1 - k); }
+    }
     renderer.render(game, dt);
     if (!game.ended) hud.update(game);
     input.endFrame();
@@ -126,7 +136,13 @@ function startGame(profile: Profile, save?: any) {
   };
   running = { game, hud, renderer, raf: requestAnimationFrame(frame) };
   const stop = () => { if (running) { cancelAnimationFrame(running.raf); running.hud.destroy(); running = null; } };
-  if (!save) { game.autosave(); setTimeout(() => hud.chapter(1, 'Fresh Fish', 'Every man is new once. Most of them only once.'), 400); }
+  if (!save) {
+    game.scene.play(arrivalScene(game, () => {
+      hud.chapter(1, 'Fresh Fish', 'Every man is new once. Most of them only once.');
+      setTimeout(() => { if (!game.flags.met_jonah) game.notify('Your cellmate is waiting. Face him and press E to talk.'); }, 4800);
+    }));
+    game.autosave();
+  }
   (window as any).__game = game;
 }
 
