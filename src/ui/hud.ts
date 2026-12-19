@@ -7,7 +7,7 @@ import { DIALOGUE, DNode, DOpt } from '../data/dialogue';
 import { CHAPTERS, PLANS, DAYS } from '../data/story';
 import { NAMED } from '../data/characters';
 import { drawPortrait } from '../render/people';
-import { itemIcon } from './icons';
+import { itemIcon, cashIcon, itemCategory } from './icons';
 import { latestSave, slotPicker, describe, SlotId } from '../game/saves';
 import { padConfirm } from './padnav';
 import { MAP_W, MAP_H, T, TILE } from '../world/map';
@@ -41,6 +41,7 @@ export class HUD implements UIHooks {
 
   constructor(root: HTMLElement) {
     this.root = root;
+    document.documentElement.style.setProperty('--cash-ico', `url(${cashIcon()})`);
     this.hud = el('div', 'hud');
     this.keys.innerHTML = controlsHint();
     this.hud.append(this.sleepfx, this.clock, this.vitals, this.objectives, this.heat, this.hotbar, this.prompt, this.notes, this.busyEl, this.keys);
@@ -57,7 +58,7 @@ export class HUD implements UIHooks {
     this.clock.innerHTML = `<div class="day">${DAYS[g.day % 7]} · Day ${g.day}</div><div class="time">${fmtTime(t)}</div><div class="period">${p.name}</div><div class="pbar"><i style="width:${pct}%"></i></div><div class="sentence">Release in ${g.sentence} days · ${g.player.job ? 'Job: ' + g.player.job : 'Unemployed'}</div>`;
     const lowc = (v: number, c: string) => (v < 25 ? '#d4503f' : c);
     this.vitals.innerHTML = `<div class="dials">${dial('Health', g.player.hp, lowc(g.player.hp, '#c75b5b'), ICON.health)}${dial('Hunger', g.needs.hunger, lowc(g.needs.hunger, '#d9a24a'), ICON.hunger)}${dial('Energy', g.needs.energy, lowc(g.needs.energy, '#6fa6c9'), ICON.energy)}${dial('Hygiene', g.needs.hygiene, lowc(g.needs.hygiene, '#7fbfb0'), ICON.hygiene)}${dial('Mood', g.needs.mood, lowc(g.needs.mood, '#b38fd6'), ICON.mood)}</div>`
-      + `<div class="money"><span>$${g.money}</span><span class="stats">${pt('<kbd>C</kbd>', '{create}')} inmate file</span></div>`;
+      + `<div class="money"><span><i class="cash-ico"></i>$${g.money}</span><span class="stats">${pt('<kbd>C</kbd>', '{create}')} inmate file</span></div>`;
     this.heat.innerHTML = g.heat > 1 ? `<span style="color:${g.heat > 50 ? '#d4503f' : '#e0a43a'}">Guard heat</span><div class="tr"><i style="width:${g.heat}%"></i></div>` : '';
     // objectives
     const ch = CHAPTERS.find((c) => c.n === g.flags.ch)!;
@@ -299,7 +300,7 @@ export class HUD implements UIHooks {
       a.appendChild(el('h3', '', 'Pockets'));
       const grid = el('div', 'inv-grid');
       g.inv.forEach((id, i) => {
-        const s = el('div', 'slot' + (id && ITEMS[id].contraband ? ' contra' : '') + (id === 'uniform' && g.disguised ? ' worn' : ''));
+        const s = el('div', 'slot' + (id && ITEMS[id].contraband ? ' contra' : '') + (id ? ' cat-' + itemCategory(id) : '') + (id === 'uniform' && g.disguised ? ' worn' : ''));
         s.innerHTML = `<span class="k">${i + 1}</span>` + (id ? `<img src="${itemIcon(id)}">` : '');
         if (id) s.onclick = () => { sel = id; render(); };
         grid.appendChild(s);
@@ -313,7 +314,7 @@ export class HUD implements UIHooks {
         const use = el('button', 'btn', sel === 'uniform' ? (g.disguised ? 'Take off' : 'Wear') : 'Use'); use.onclick = () => { const i = g.inv.indexOf(sel); this.closeModal(); g.useSlot(i); };
         const drop = el('button', 'btn', 'Drop'); drop.onclick = () => { if (ITEMS[sel!].story) return g.notify('You can\'t throw that away.'); if (sel === 'uniform' && g.disguised) g.useSlot(g.inv.indexOf('uniform')); g.take(sel!); sel = null; render(); };
         row.append(use, drop); d.appendChild(row);
-      } else d.innerHTML = '<p style="margin-top:16px">Select an item. Red dots mark contraband — guards will confiscate it if they frisk you. Stash things in your cell desk.</p>';
+      } else d.innerHTML = '<p style="margin-top:16px">Select an item. Red corners mark contraband — guards will confiscate it if they frisk you. Stash things in your cell desk.</p>';
       a.appendChild(d);
       keisterSection(g, a, sel, () => { sel = null; render(); }, () => this.closeModal());
       const b = el('div');
@@ -475,7 +476,7 @@ function renderInmateFile(g: Game, c: HTMLElement) {
   left.appendChild(el('div', 'ifile-id', `<div class="nm">${pr.name}</div><div class="no">GW-${pr.number}</div><div class="cr">${bs.name} · ${bs.crime}</div>`));
   const us = g.uw.s, fac = us.joined, F = fac ? FACTIONS[fac] : null;
   const inked = us.inked.map((f) => FACTIONS[f].initials).join(', ');
-  left.appendChild(el('div', 'desc', `<b>Release:</b> ${g.sentence} days<br><b>Job:</b> ${g.player.job || 'Unemployed'}<br><b>Cash:</b> $${g.money}<br><b>Heat:</b> ${Math.round(g.heat)}<br><b>Crew:</b> ${F ? `<span style="color:${F.accent}">${F.name} (${F.initials})</span>` : 'none'}${inked ? `<br><b>Ink:</b> ${inked}` : ''}`));
+  left.appendChild(el('div', 'desc', `<b>Release:</b> ${g.sentence} days<br><b>Job:</b> ${g.player.job || 'Unemployed'}<br><b>Cash:</b> <i class="cash-ico"></i>$${g.money}<br><b>Heat:</b> ${Math.round(g.heat)}<br><b>Crew:</b> ${F ? `<span style="color:${F.accent}">${F.name} (${F.initials})</span>` : 'none'}${inked ? `<br><b>Ink:</b> ${inked}` : ''}`));
   const right = el('div', 'ifile-r');
   right.appendChild(el('h3', '', 'Condition'));
   const need = (n: string, v: number, col: string) => `<div class="statrow"><span>${n}</span><div class="tr"><i style="width:${clamp(v, 0, 100)}%;background:${col}"></i></div><b>${Math.round(v)}</b></div>`;
