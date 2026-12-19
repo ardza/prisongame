@@ -10,6 +10,7 @@ import { Renderer } from './render/renderer';
 import { arrivalScene } from './game/scenes';
 import { initPad, padConfirm, padSettingsRows, padSwallow } from './ui/padnav';
 import { pt } from './ui/glyphs';
+import { setProfanityFilter, clean } from './core/profanity';
 
 const ui = document.getElementById('ui')!;
 const bgCanvas = document.getElementById('bg') as HTMLCanvasElement;
@@ -17,6 +18,9 @@ const gameCanvas = document.getElementById('game') as HTMLCanvasElement;
 const input = new Input(gameCanvas);
 const settings = { zoom: 2, ...JSON.parse(localStorage.getItem('greywater_settings') || '{}') };
 const saveSettings = () => localStorage.setItem('greywater_settings', JSON.stringify(settings));
+if (typeof settings.profanityFilter !== 'boolean') settings.profanityFilter = false; // OFF by default
+setProfanityFilter(settings.profanityFilter);
+const ADVISORY_KEY = 'greywater_advisory_seen';
 
 let bg: MenuBackground | null = null;
 let running: { game: Game; hud: HUD; renderer: Renderer; raf: number } | null = null;
@@ -33,7 +37,7 @@ function mainMenu() {
   const last = latestSave();
   const hasSave = !!last;
   const m = el('div', 'menu');
-  m.innerHTML = `<h1 class="title">GREY<span>WATER</span></h1><div class="tagline">The walls are newer than the bones.</div>`;
+  m.innerHTML = `<h1 class="title">GREY<span>WATER</span></h1><div class="tagline">Nobody on this rock is innocent. Some of them are just less guilty.</div>`;
   const btns = el('div', 'menu-btns');
   const add = (label: string, sub: string, fn: () => void, disabled = false) => {
     const b = el('button', 'mbtn', `${label}${sub ? `<small>${sub}</small>` : ''}`) as HTMLButtonElement;
@@ -57,20 +61,44 @@ function settingsPanel(back: () => void) {
     <div class="settings-row"><span>Camera zoom</span><input type="range" min="1.25" max="3.5" step="0.25" value="${settings.zoom}" id="zoom"></div>
     <div class="settings-row"><span>Fullscreen</span><button class="btn" id="fs">Toggle</button></div>
     <div class="settings-row"><span>Audio</span><span style="color:var(--ink-dim)">Coming in a later build</span></div>
+    <div class="settings-row"><span>Profanity filter <small style="display:block;color:var(--ink-dim);font-size:12px;letter-spacing:0">Masks swearing and slurs in everything you read</small></span><button class="btn" id="prof">${settings.profanityFilter ? 'On' : 'Off'}</button></div>
+    <div class="settings-row"><span>Content advisory</span><button class="btn" id="adv">View</button></div>
     <div class="settings-row"><span>Delete all saved games</span><button class="btn" id="del">Delete</button></div>
     <div style="text-align:right;margin-top:20px"><button class="btn primary" id="done">Done</button></div>`;
   wrap.appendChild(p); ui.appendChild(wrap);
   p.querySelector('#done')!.parentElement!.before(padSettingsRows(saveSettings));
   (p.querySelector('#zoom') as HTMLInputElement).oninput = (e) => { settings.zoom = parseFloat((e.target as HTMLInputElement).value); saveSettings(); if (running) running.renderer.cam.zoom = settings.zoom; };
+  const prof = p.querySelector('#prof') as HTMLButtonElement;
+  prof.addEventListener('click', () => { settings.profanityFilter = !settings.profanityFilter; prof.textContent = settings.profanityFilter ? 'On' : 'Off'; setProfanityFilter(settings.profanityFilter); saveSettings(); });
+  p.querySelector('#adv')!.addEventListener('click', () => advisory(() => {}));
   p.querySelector('#fs')!.addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
   p.querySelector('#del')!.addEventListener('click', async () => { if (await padConfirm('Delete the autosave and all manual save slots? This can\'t be undone.', 'Delete all')) { deleteAllSaves(); wrap.remove(); back(); } });
   p.querySelector('#done')!.addEventListener('click', () => { wrap.remove(); if (!running) back(); });
 }
 
+/** The content advisory: shown once before the main menu on first launch, and from Settings any time after. */
+function advisory(onDone: () => void) {
+  const wrap = el('div', 'modal-back advisory-back');
+  const p = el('div', 'panel advisory');
+  p.innerHTML = `<div class="rating">MATURE 17+</div><h2>Content Advisory</h2>
+    <p>Greywater is a crime story set inside a state prison, written for adults. It contains:</p>
+    <ul><li>Mature themes</li><li>Strong language, including slurs</li><li>Graphic violence</li><li>Drug and alcohol use</li><li>Depictions of racism</li></ul>
+    <p>This is a work of fiction. The developers do not endorse the views or actions of any of its characters.</p>
+    <p class="fine">You can turn on a profanity filter, or read this again, in Settings.</p>
+    <div class="row"><span class="fine">${pt('Enter or click to continue', '{cross} Continue')}</span><button class="btn primary" id="adv-ok" data-pad-default>Continue</button></div>`;
+  wrap.appendChild(p); ui.appendChild(wrap);
+  let closed = false;
+  const done = () => { if (closed) return; closed = true; window.removeEventListener('keydown', key); localStorage.setItem(ADVISORY_KEY, '1'); wrap.remove(); onDone(); };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); done(); } };
+  window.addEventListener('keydown', key);
+  p.querySelector('#adv-ok')!.addEventListener('click', done);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) done(); });
+}
+
 function credits() {
   const wrap = el('div', 'modal-back');
   const p = el('div', 'panel credits');
-  p.innerHTML = `<h2>Greywater</h2><p>An original prison-escape story game.</p><p>Design, story, code and art direction: built together with Claude.</p><p>Every character, place and event in Greywater is fictional.</p><div style="text-align:right"><button class="btn primary">Close</button></div>`;
+  p.innerHTML = `<h2>Greywater</h2><p>An original prison-escape story game.</p><p>Design, story, code and art direction: built together with Claude.</p><p>Every character, place and event in Greywater is fictional. The views of its characters are theirs, not ours.</p><div style="text-align:right"><button class="btn primary">Close</button></div>`;
   p.querySelector('button')!.addEventListener('click', () => wrap.remove());
   wrap.appendChild(p); ui.appendChild(wrap);
 }
@@ -79,10 +107,10 @@ function intro(profile: Profile) {
   ui.innerHTML = '';
   showBG('ferry');
   const lines = [
-    ['Thursday, 11:40 PM', 'The ferry to Greywater only runs at night. The paperwork calls that "operational." You\'ve been in the system long enough to know it means nobody wants to watch.'],
-    ['', `"${profile.name}. ${profile.number}." Captain Rourke reads it off a clipboard without looking up. Rain runs off the brim of his cap. He makes a small tick beside your name, the way a man counts crates.`],
-    ['', 'Warden Ezra Calloway meets the boat himself, in a good coat, under a good umbrella. He shakes every hand. His is warm and dry. "Greywater doesn\'t keep men," he says. "It keeps time."'],
-    ['', 'Grey jumpsuit. Toothbrush. A bar of soap that smells like a hospital. Cell 3. Somewhere below the walls the sea keeps knocking, like it wants to be let in.'],
+    ['Thursday, 11:40 PM', 'The ferry to Greywater only runs at night. The paperwork calls that "operational." You\'ve been in the system long enough to know it means nobody wants to watch. The man chained next to you has pissed himself. Nobody says anything about it.'],
+    ['', `"${profile.name}. ${profile.number}." Captain Rourke reads it off a clipboard without looking up. Rain runs off the brim of his cap. He makes a small tick beside your name, the way a man counts crates. "Another one," he says to nobody. "Christ, they just keep fucking sending them."`],
+    ['', 'Warden Ezra Calloway meets the boat himself, in a good coat, under a good umbrella. He shakes every hand. His is warm and dry. He looks at your teeth while he does it. "Greywater doesn\'t keep men," he says. "It keeps time."'],
+    ['', 'Strip. Squat. Cough. Grey jumpsuit. Toothbrush. A bar of soap that smells like a hospital. There\'s still somebody else\'s blood in the seams of the mattress. Cell 3. Somewhere below the walls the sea keeps knocking, like it wants to be let in.'],
   ];
   let i = 0;
   const card = el('div', 'card'); card.style.background = 'rgba(3,4,6,.55)';
@@ -90,7 +118,7 @@ function intro(profile: Profile) {
   const show = () => {
     if (i >= lines.length) { card.remove(); startGame(profile); return; }
     const [h, t] = lines[i];
-    card.innerHTML = `${h ? `<h1>${h}</h1>` : ''}<p style="animation-delay:.2s">${t}</p><div class="cont">${pt('Click to continue · Esc to skip', '{cross} continue · {circle} skip')}</div>`;
+    card.innerHTML = `${h ? `<h1>${h}</h1>` : ''}<p style="animation-delay:.2s">${clean(t)}</p><div class="cont">${pt('Click to continue · Esc to skip', '{cross} continue · {circle} skip')}</div>`;
     i++;
   };
   card.onclick = show;
@@ -146,7 +174,7 @@ function startGame(profile: Profile, save?: any) {
   const stop = () => { if (running) { cancelAnimationFrame(running.raf); running.hud.destroy(); running = null; } };
   if (!save) {
     game.scene.play(arrivalScene(game, () => {
-      hud.chapter(1, 'Fresh Fish', 'Every man is new once. Most of them only once.');
+      hud.chapter(1, 'Fresh Fish', 'Every man is new once. The rock makes sure it\'s only once.');
       setTimeout(() => { if (!game.flags.met_jonah) game.notify(`Your cellmate is waiting. Face him and press ${pt('E', '{cross}')} to talk.`); }, 4800);
     }));
     game.autosave('Arrival');
@@ -155,3 +183,4 @@ function startGame(profile: Profile, save?: any) {
 }
 
 mainMenu();
+if (!localStorage.getItem(ADVISORY_KEY)) advisory(() => {});

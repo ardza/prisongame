@@ -249,7 +249,7 @@ export class Game {
     n.mood = clamp(n.mood + (target - n.mood) * 0.004, 0, 100);
     if (n.hunger <= 0 && !this.ended) {
       this.player.hp = clamp(this.player.hp - 0.05, 0, 100);
-      if (this.player.hp < 30 && this.flags.starve_warn !== this.day) { this.flags.starve_warn = this.day; this.notify('You\'re starving. Your body is eating itself — get food, now.', 'bad'); }
+      if (this.player.hp < 30 && this.flags.starve_warn !== this.day) { this.flags.starve_warn = this.day; this.notify('You\'re starving. Your body is eating itself — get food, now, any food, even the grey shit.', 'bad'); }
       if (this.player.hp <= 0) { this.die('starvation'); return; }
     }
     this.heat = clamp(this.heat - 0.01, 0, 100);
@@ -299,7 +299,7 @@ export class Game {
     // a fake panel already laid over a tunnel is part of the floor, not desk contraband
     const seized = (i: string) => ITEMS[i].contraband && !ITEMS[i].story && !(i === 'panel' && this.dig > 0);
     const found = this.stash.filter(seized);
-    let msg = 'Cell shakedown this morning.';
+    let msg = 'Cell shakedown this morning. They dumped your mattress in the toilet for fun.';
     if (found.length) {
       this.stash = this.stash.filter((i) => !seized(i));
       msg += ` Guards confiscated: ${found.map((i) => ITEMS[i].name).join(', ')}.`;
@@ -318,7 +318,7 @@ export class Game {
     // after Pell takes the ledger, trouble delays the State Police (it used to cancel the ending outright — a soft-lock)
     if (this.flags.letter_given && !this.flags[`letter_slip_${this.day}`] && !this.ended) {
       this.flags[`letter_slip_${this.day}`] = true; this.flags.letter_day = Math.max(this.flags.letter_day + 1, this.day - 1);
-      this.notify('Pell, tight-lipped in the hall: "Rourke is watching you now. I have to wait. Please — stay out of trouble." Word from the mainland is delayed.', 'warn');
+      this.notify('Pell, tight-lipped in the hall: "Rourke is watching you now. He\'s watching me too. I have to wait. Please — stay out of trouble." Word from the mainland is delayed.', 'warn');
     }
     if (!silent) this.notify(`Infraction: ${reason}. Heat +${heat}.`, 'bad');
   }
@@ -561,7 +561,7 @@ export class Game {
       const chance = (this.heat / 100) * (this.profile.backstory === 'grifter' ? 0.35 : 0.6) * this.uw.guards.friskMul(g);
       if (!this.rng.chance(chance)) continue;
       const contra = this.inv.filter((i) => i && ITEMS[i].contraband) as string[];
-      g.bark = 'Hold it. Arms out.'; g.barkT = 2.5;
+      g.bark = 'Hold it. Arms out. Spread \'em.'; g.barkT = 2.5;
       if (contra.length) {
         for (const c of contra) this.take(c);
         this.infraction('Contraband found in frisk', 10, true);
@@ -756,7 +756,7 @@ export class Game {
   private train(stat: 'str') {
     if (this.needs.energy < 15) return this.notify('Too tired to train.', 'warn');
     const v = this.npc('viktor');
-    if (v && !this.flags.met_viktor && dist(v.x, v.y, this.player.x, this.player.y) < 160 && this.flags.ch < 2) { v.bark = 'Those are my weights, friend.'; v.barkT = 3; }
+    if (v && !this.flags.met_viktor && dist(v.x, v.y, this.player.x, this.player.y) < 160 && this.flags.ch < 2) { v.bark = 'Those are my weights, friend. Put them down before Brick puts you down.'; v.barkT = 3; }
     this.action('Lifting', 4, () => {
       const gain = this.stats[stat] < 30 ? 2 : this.stats[stat] < 60 ? 1 : 0.5;
       this.stats[stat] = clamp(this.stats[stat] + gain, 0, 100);
@@ -833,7 +833,7 @@ export class Game {
 
   // ───────────────────────── talk & fight ─────────────────────────
   talk(npc: Person) {
-    if (npc.hostile) { npc.bark = 'You and me. Now.'; npc.barkT = 2; if (npc.key === 'brick' && !this.flags.brick_talked) { this.flags.brick_talked = true; this.ui.dialogue(this, npc, 'brick'); } return; }
+    if (npc.hostile) { npc.bark = 'You and me. Now, motherfucker.'; npc.barkT = 2; if (npc.key === 'brick' && !this.flags.brick_talked) { this.flags.brick_talked = true; this.ui.dialogue(this, npc, 'brick'); } return; }
     if (npc.gstate === 'chase') return;
     npc.dir = Math.atan2(this.player.y - npc.y, this.player.x - npc.x);
     npc.talkCd = 4;
@@ -864,7 +864,7 @@ export class Game {
     if (att === this.player) {
       this.flags.illegalUntil = performance.now() + 1500;
       if (target.kind === 'guard') { target.gstate = 'chase'; target.alert = 1; this.addHeat(20); }
-      else if (!target.hostile && target.kind === 'inmate') { if (this.rng.chance(0.6)) { target.hostile = true; target.bark = 'You wanna go?!'; target.barkT = 2; } }
+      else if (!target.hostile && target.kind === 'inmate') { if (this.rng.chance(0.6)) { target.hostile = true; target.bark = 'You wanna fucking go?!'; target.barkT = 2; } }
     }
     if (target.hp <= 0) this.knockout(target, att);
   }
@@ -898,9 +898,9 @@ export class Game {
     const p = this.player;
     p.x = 46 * TILE + 16; p.y = 29 * TILE + 16; p.hp = 60; p.ko = 0;
     this.skipTime(180);
-    this.notify(this.flags.brick_lost && !this.flags.brick_lost_msg ? 'You wake in the Infirmary. Nurse Okafor: "Brick says you\'re square now. Men are idiots."' : 'You wake up in the Infirmary, three hours later.', 'warn');
+    this.notify(this.flags.brick_lost && !this.flags.brick_lost_msg ? 'You wake in the Infirmary with a mouth full of blood. Nurse Okafor: "Brick says you\'re square now. Men are fucking idiots."' : 'You wake up in the Infirmary, three hours later.', 'warn');
     if (this.flags.brick_lost) this.flags.brick_lost_msg = true;
-    if ((this.flags.injury || 0) >= 2) setTimeout(() => this.notify('Okafor: "Cracked ribs, concussion. One more beating like that and you don\'t wake up. Lay low a few days."', 'bad'), 2500);
+    if ((this.flags.injury || 0) >= 2) setTimeout(() => this.notify('Okafor: "Cracked ribs, concussion, and you pissed blood twice. One more beating like that and you don\'t wake up. Lay low a few days."', 'bad'), 2500);
   }
 
   // ───────────────────────── busted / escape / end ─────────────────────────
@@ -918,8 +918,8 @@ export class Game {
     this.infraction(wasEscaping ? 'Escape attempt' : 'Caught by a guard', wasEscaping ? 30 : 15, true);
     for (const g of this.people) if (g.kind === 'guard') { g.gstate = g.key === 'pell' ? 'post' : 'patrol'; g.alert = 0; g.path = []; }
     this.ui.card('Solitary', [
-      `${by.name} slams you against the wall. Cuffs. A long walk.`,
-      contra.length ? `Confiscated: ${contra.map((c) => ITEMS[c].name).join(', ')}.` : 'They search you and find nothing — which annoys them more.',
+      `${by.name} slams you face-first into the wall, then does it again for fun. Cuffs. A long walk.`,
+      contra.length ? `Confiscated: ${contra.map((c) => ITEMS[c].name).join(', ')}.` : 'They search you and find nothing — which annoys them more. Somebody\'s boot finds your kidney on the way down the stairs.',
       `Sentence extended by ${extra} days. ${this.isLockdown() ? 'You spend the rest of the night in a concrete box.' : 'Four hours in a concrete box to think about it.'}`,
     ], () => {
       const s = this.map.spots.solitary[0];
@@ -1100,7 +1100,7 @@ export class Game {
       g.alert = clamp(g.alert + dt * 0.3 * sus * (dist(g.x, g.y, pl.x, pl.y) < 70 ? 1.5 : 1), 0, 1);
       g.lastSeen = { x: pl.x, y: pl.y }; g.lostT = 0;
       if (g.alert > 0.35 && g.gstate !== 'chase') { g.gstate = 'investigate'; if (g.barkT <= 0) { g.bark = this.isLockdown() ? 'Who\'s there?!' : 'Hey! You!'; g.barkT = 2; } }
-      if (g.alert >= 1 && g.gstate !== 'chase') { g.gstate = 'chase'; g.idle = 1.2; g.bark = 'STOP RIGHT THERE!'; g.barkT = 2.5; this.alarm = 3; this.notify(`${g.name} is chasing you!`, 'bad'); }
+      if (g.alert >= 1 && g.gstate !== 'chase') { g.gstate = 'chase'; g.idle = 1.2; g.bark = 'STOP RIGHT THERE, MOTHERFUCKER!'; g.barkT = 2.5; this.alarm = 3; this.notify(`${g.name} is chasing you!`, 'bad'); }
     } else {
       g.alert = clamp(g.alert - dt * 0.18, 0, 1);
       g.lostT += dt;

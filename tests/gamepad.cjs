@@ -44,6 +44,11 @@ const check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${msg}`); if 
     const focused = () => page.evaluate(() => { const f = document.querySelector('.padfocus'); return f ? (f.textContent || f.className).trim().slice(0, 40) : null; });
     const shot = (n) => page.screenshot({ path: OUT + n + '.png' });
 
+    // first launch: the content advisory sits over the main menu; Cross dismisses it
+    check(await page.evaluate(() => !!document.querySelector('.advisory')), 'content advisory shown on first launch');
+    await shot('00_advisory');
+    await press('cross');
+    check(await page.evaluate(() => !document.querySelector('.advisory') && !!localStorage.getItem('greywater_advisory_seen')), 'Cross dismisses the advisory and remembers it');
     // main menu
     await press('down'); await press('up');
     check(await page.evaluate(() => document.body.classList.contains('dev-ps')), 'DualSense detected -> PlayStation glyphs');
@@ -167,6 +172,8 @@ const check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${msg}`); if 
     await page.goto(URL);
     await page.evaluate(() => localStorage.clear());
     await page.reload();
+    await page.keyboard.press('Enter'); // dismiss the first-launch content advisory with the keyboard
+    check(await page.evaluate(() => !document.querySelector('.advisory')), 'Enter dismisses the advisory');
     await page.click('text=New Sentence');
     await page.fill('.creator input', 'Kay Board');
     await page.click('text=Begin Sentence');

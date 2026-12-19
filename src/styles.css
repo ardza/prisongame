@@ -273,3 +273,13 @@ button { font-family: var(--head); cursor: pointer; }
 .vitals .when { white-space: nowrap; overflow: hidden; min-width: 0; }
 .vitals .period { overflow: hidden; text-overflow: ellipsis; }
 .objectives .mkey kbd { display: inline-block; min-width: 16px; padding: 0 4px; border: 1px solid var(--ink-faint); border-radius: 3px; font-family: var(--body, sans-serif); font-size: 10px; line-height: 15px; text-align: center; color: var(--ink); }
+
+/* ───────── content advisory (first launch, and Settings › Content advisory) ───────── */
+.advisory-back { background: rgba(3, 4, 6, 0.94); z-index: 50; }
+.advisory { max-width: 640px; padding: 34px 40px 30px; border-color: rgba(212, 80, 63, 0.55); }
+.advisory .rating { display: inline-block; font-family: var(--head); font-weight: 600; letter-spacing: .2em; font-size: 13px; color: #0b0c0e; background: var(--red); padding: 4px 10px; border-radius: 2px; margin-bottom: 14px; }
+.advisory h2 { margin-bottom: 10px; }
+.advisory p { color: var(--ink-dim); line-height: 1.6; margin: 0 0 14px; }
+.advisory ul { margin: 0 0 16px; padding-left: 20px; color: var(--ink); line-height: 1.8; }
+.advisory .fine { font-size: 13px; color: var(--ink-faint, #8a8578); }
+.advisory .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; }

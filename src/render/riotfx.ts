@@ -2,6 +2,7 @@
 // office inset. Hooks (renderer.ts): pushRiotDrawables before the y-sort, drawRiotLit after the
 // lighting pass, drawRiotScreen after fx.drawScreen.
 import type { Game } from '../game/game';
+import { clean } from '../core/profanity';
 import type { Person } from '../game/person';
 import type { FxView } from './fx';
 import { TILE } from '../world/map';
@@ -35,14 +36,15 @@ const GRAFFITI: { x: number; y: number; text: string; c: string; rot: number; mi
 ];
 
 function graffiti(ctx: CanvasRenderingContext2D, gr: typeof GRAFFITI[number], a: number) {
+  const text = clean(gr.text);
   ctx.save();
   ctx.translate(gr.x * TILE + 16, gr.y * TILE + 13); ctx.rotate(gr.rot);
   ctx.globalAlpha = a;
   ctx.font = 'bold 9px "Permanent Marker", Oswald, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.strokeText(gr.text, 0.6, 0.8);
-  ctx.fillStyle = gr.c; ctx.fillText(gr.text, 0, 0);
+  ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.strokeText(text, 0.6, 0.8);
+  ctx.fillStyle = gr.c; ctx.fillText(text, 0, 0);
   // drips
-  ctx.fillStyle = gr.c; const w = ctx.measureText(gr.text).width;
+  ctx.fillStyle = gr.c; const w = ctx.measureText(text).width;
   for (let i = 0; i < 4; i++) { const dx = -w / 2 + ((i * 37 + gr.x * 11) % Math.max(1, w)); ctx.fillRect(dx, 3, 0.8, 2 + ((i * 13 + gr.y) % 5)); }
   ctx.restore();
 }

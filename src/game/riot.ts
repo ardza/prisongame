@@ -49,18 +49,18 @@ const fresh = (): RiotState => ({ tension: 15, lastRiot: -99, riots: 0, plan: nu
 
 const STORY_SAFE = new Set(['jonah', 'moss', 'wrench', 'viktor', 'sol', 'clerk']);
 const BARKS = {
-  start: ['THIS IS IT!', 'Whose yard? OUR YARD!', 'Get the screws!', 'Tear it down!', 'Burn this bitch down!', 'No more grey loaf!'],
+  start: ['THIS IS IT!', 'Whose yard? OUR YARD!', 'Get the fucking screws!', 'Tear it down!', 'Burn this bitch down!', 'No more grey loaf!'],
   mid: ['Hit the canteen!', 'Pudding cups! PUDDING CUPS!', 'Somebody grab the keys!', 'Where\'s Rourke?! WHERE\'S ROURKE?!', 'Burn it! Burn it all!', 'Twenty years! TWENTY YEARS!'],
   response: ['RIOT TEAM!', 'Shields! They got shields!', 'Gas! GAS!', 'Hold the line, boys!', 'They\'re coming through the hall!'],
-  gas: ['*cough* My eyes!', 'Okay! OKAY! *cough*', 'I can\'t see! I can\'t—', 'I give, I give!', '*hack* Jesus Christ...'],
+  gas: ['*cough* My eyes!', 'Okay! OKAY! *cough*', 'I can\'t see! I can\'t—', 'I give, I give!', '*hack* Jesus fucking Christ...'],
   hide: ['Not my riot.', 'I got eleven months left. No.', 'Wake me when it\'s over.', 'Keep your head down, fish.'],
-  watch: ['Oh, here we go.', 'Hit him! HIT HIM!', 'Five smokes on the big one!', 'This is better than TV.'],
-  team: ['RIOT TEAM! ON THE GROUND!', 'Shields! Advance!', 'Step! Step! Step!', 'Get on the goddamn ground!', 'Hands! Show me hands!', 'Stay down!', 'Zip-tie, next!'],
-  cuff: ['Zip-tie! Next!', 'This one\'s done.', 'Face in the dirt. Good.', 'One more for the bus.'],
+  watch: ['Oh, here we go.', 'Hit him! HIT HIM! Stomp that motherfucker!', 'Five smokes on the big one!', 'This is better than TV.'],
+  team: ['RIOT TEAM! ON THE GROUND!', 'Shields! Advance!', 'Step! Step! Step!', 'Get on the goddamn ground! Down! DOWN!', 'Hands! Show me hands!', 'Stay down!', 'Zip-tie, next!'],
+  cuff: ['Zip-tie! Next!', 'This one\'s done.', 'Face in the dirt. Good boy.', 'One more for the bus.'],
   guardsBack: ['Fall back! FALL BACK!', 'Seal it! Seal the doors!', 'Not worth it — move!'],
-  victim: ['Help! HELP!', 'Get off me—', 'I got kids, man!', 'Somebody!'],
+  victim: ['Help! HELP!', 'Get off me—', 'I got kids, man! I got fucking kids!', 'Somebody!'],
   nurse: ['Get out of my infirmary!', 'Take the aspirin and go!', 'Don\'t you dare.'],
-  chatter: ['One more cold tray, I swear to God.', 'Somebody\'s gonna get hurt.', 'Feels like a storm in here.', 'They keep squeezing, something\'s gonna pop.', 'You hear what Mercer did?', 'Block\'s too full. Too many bodies.'],
+  chatter: ['One more cold tray, I swear to God.', 'Somebody\'s gonna get hurt.', 'Feels like a storm in here.', 'They keep squeezing, something\'s gonna pop.', 'You hear what Mercer did to that kid on C? Broke both his hands in the door.', 'Block\'s too full. Too many bodies.'],
 };
 
 const GANG_BARKS = (f: FID) => { const F = FACTIONS[f]; return [`${F.initials}! ${F.initials}!`, `${F.initials} up! Get some!`, `This is ${F.initials} yard now!`, 'Run up then! RUN UP!', 'Fuck around and find out!', 'Hold the bench! Hold it!']; };
@@ -277,7 +277,7 @@ export class RiotSystem {
   private canteenGripe() {
     const g = this.g;
     const ps = g.people.filter((p) => p.kind === 'inmate' && !p.hidden && p.barkT <= 0 && g.roomOf(p)?.id === 'canteen');
-    for (let i = 0; i < Math.min(3, ps.length); i++) { const p = g.pick(ps); p.bark = g.pick(['This meat has a pulse.', 'It\'s grey. Why is it grey?', 'I\'m not eating that. You eat that.', 'They\'re feeding us the boxes now.']); p.barkT = 3; }
+    for (let i = 0; i < Math.min(3, ps.length); i++) { const p = g.pick(ps); p.bark = g.pick(['This meat has a fucking pulse.', 'It\'s grey. Why is it grey?', 'I\'m not eating that. You eat that.', 'They\'re feeding us the boxes now.']); p.barkT = 3; }
   }
 
   // ───────────────────────── start ─────────────────────────
@@ -737,7 +737,7 @@ export class RiotSystem {
       pl.hp = Math.max(8, pl.hp - dt * 2.5 * onPl);
       g.needs.energy = clamp(g.needs.energy - dt * 4 * onPl, 0, 100);
       this.gasI = Math.min(1, this.gasI + dt * 2);
-      if (!c.gasOnPlayer) { c.gasOnPlayer = 1; g.notify('Tear gas. Your eyes are on fire and your lungs have filed for divorce. Get out of the cloud.', 'bad'); }
+      if (!c.gasOnPlayer) { c.gasOnPlayer = 1; g.notify('Tear gas. Your eyes are on fire, snot is pouring out of your face and your lungs have filed for divorce. Get out of the cloud.', 'bad'); }
     }
     // rooms going quiet, one at a time
     if (c.phase === 'response') {
@@ -774,9 +774,9 @@ export class RiotSystem {
     const cuffed = [...c.rioters.values()].filter((r) => r.cuffed).length;
     const lines: string[] = [];
     lines.push(c.kind === 'prison'
-      ? `It takes the riot team ${Math.round(c.t / 60 * 72)} minutes to retake Greywater. ${cuffed} men zip-tied face-down in the yard; the rest dragged out of the canteen by their collars.`
+      ? `It takes the riot team ${Math.round(c.t / 60 * 72)} minutes to retake Greywater. ${cuffed} men zip-tied face-down in the yard; the rest dragged out of the canteen by their collars, leaving teeth and smears on the tile.`
       : `The riot team breaks it up the old way. ${cuffed} men from ${FACTIONS[c.sides[0]].short} and ${FACTIONS[c.sides[1]].short} sit zip-tied in the dirt, bleeding on each other.`);
-    if (c.fires.length || c.kind === 'prison') lines.push(c.kind === 'prison' ? 'The canteen smells of burnt pudding and pepper spray. Somebody wrote GREYWATER BURNS on the hall wall in ketchup.' : 'Two men go to the mainland hospital. Nobody saw anything.');
+    if (c.fires.length || c.kind === 'prison') lines.push(c.kind === 'prison' ? 'The canteen smells of burnt pudding, pepper spray and opened bowels. Somebody wrote GREYWATER BURNS on the hall wall in ketchup. Some of it isn\'t ketchup.' : 'Two men go to the mainland hospital, one of them with a mop handle broken off in his thigh. Nobody saw anything.');
     // you
     let punish: 'none' | 'heat' | 'ringleader' = 'none';
     const inCell = g.inOwnCell(pl);
@@ -793,7 +793,7 @@ export class RiotSystem {
     // a riot is not a pillow fight: now and then a man doesn't get up (rare — population.ts refills slowly)
     const pool = [...c.rioters.values()].filter((r) => !r.p.key && !r.p.dead && r.role === 'fight' && (r.down || r.p.ko > 0 || r.hits > 0));
     const dies = pool.length && g.pop && g.rng.chance(c.kind === 'prison' ? 0.3 : 0.15) ? g.pick(pool).p : null;
-    if (dies) lines.push(`${dies.name} doesn't get up. They take him out under a sheet, and the block goes very quiet.`);
+    if (dies) lines.push(`${dies.name} doesn't get up. His head is the wrong shape. They take him out under a sheet that goes red in the middle, and the block goes very quiet.`);
     const leaderGuard = c.team[0];
     if (dies) c.casualty = dies;
     g.ui.card(c.kind === 'prison' ? 'The Riot' : 'Gang Riot', lines, () => this.cleanup(punish, until, leaderGuard));

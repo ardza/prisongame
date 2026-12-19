@@ -8,6 +8,7 @@ import { RIM, DEEP, COURT_RECT } from '../game/hoops';
 import { el, clamp } from '../core/util';
 import { ITEMS } from '../data/items';
 import { FACTIONS } from '../data/factions';
+import { clean } from '../core/profanity';
 import { JAW, BOOK, POSTGAME, RANKS, PREDATORS, CHORES, poss } from '../data/dialogue_yard';
 import { pt } from './glyphs';
 import { TILE } from '../world/map';
@@ -56,7 +57,7 @@ export function openCourt(g: Game) {
   let mode: Mode = pool.length >= 3 ? 'pickup' : pool.length >= 2 ? '21' : pool.length >= 1 ? 'horse' : 'shoot';
   let stake: Stake = { kind: 'none', amt: 0 };
   let reply = 0;
-  const jaw = g.pick(JAW.open);
+  const jaw = clean(g.pick(JAW.open));
   const refuse = H.welsher() ? `The book won't take your action until Day ${H.s.welshUntil + 1}. Welshers watch.` : g.uw.s.stand.pier < -40 && g.uw.s.joined !== 'pier' ? 'The Dock Boys won\'t book a man they hate. Play for pride.' : '';
   const picksFor = (m: Mode): Person[] => {
     if (m === 'shoot') return [];
@@ -86,7 +87,7 @@ export function openCourt(g: Game) {
       p.appendChild(el('div', 'yd-lbl', 'The book'));
       if (refuse) p.appendChild(el('div', 'desc', refuse));
       else {
-        p.appendChild(el('div', 'desc', BOOK.intro(book))).style.minHeight = '0';
+        p.appendChild(el('div', 'desc', clean(BOOK.intro(book)))).style.minHeight = '0';
         const sr = el('div', 'yd-row');
         const opts: Stake[] = [{ kind: 'none', amt: 0 }, { kind: 'cash', amt: 5 }, { kind: 'cash', amt: 10 }, { kind: 'cash', amt: 20 }, { kind: 'packs', amt: 1 }, { kind: 'packs', amt: 2 }, { kind: 'packs', amt: 3 }];
         const contra = [...new Set(g.inv.filter((i) => i && ITEMS[i].contraband && !ITEMS[i].story && i !== 'cigs') as string[])];
@@ -107,7 +108,7 @@ export function openCourt(g: Game) {
         p.appendChild(el('div', 'yd-lbl', `${name(opp)} has something to say`));
         p.appendChild(el('div', 'yd-quote', `"${jaw}"`));
         const jr = el('div', 'yd-row');
-        JAW.replies.forEach((r, i) => { const b = el('button', 'btn' + (reply === i ? ' on' : ''), r.text); b.onclick = () => { reply = i; render(); }; jr.appendChild(b); });
+        JAW.replies.forEach((r, i) => { const b = el('button', 'btn' + (reply === i ? ' on' : ''), clean(r.text)); b.onclick = () => { reply = i; render(); }; jr.appendChild(b); });
         p.appendChild(jr);
       }
     }
@@ -142,7 +143,7 @@ export function openRunItUp(g: Game, big: boolean) {
   const hud = hudOf(g), H = g.hoops, b = H.bet!;
   const p = el('div', 'panel'); p.style.width = 'min(560px,92vw)'; p.style.borderTop = `3px solid ${FACTIONS.pier.accent}`;
   p.innerHTML = `<h2>Run it up?</h2><div class="cr-sub">${H.scoreLine()} · stake ${H.stakeText()}</div>`;
-  p.appendChild(el('div', 'yd-quote', `${b.book}: "${g.pick(BOOK.runItUp)}"`));
+  p.appendChild(el('div', 'yd-quote', clean(`${b.book}: "${g.pick(BOOK.runItUp)}"`)));
   p.appendChild(el('div', 'desc', '<i>Behind is where the hustle lives. Take the double, then stop missing.</i>'));
   const row = el('div', 'yd-go');
   const add = (t: string, m: number, primary = false) => { const x = el('button', 'btn' + (primary ? ' primary' : ''), t); x.onclick = () => { hud.closeModal(); H.runItUp(m); }; row.appendChild(x); };
@@ -178,11 +179,11 @@ export function openSettle(g: Game, r: GameResult, b: Bet | null, players: Hoope
   H.pendingSettle = () => done(!b ? null : r.won ? 'collect' : H.canPay(b) ? 'pay' : 'cover');
   const head = r.forfeit ? 'Forfeit' : r.won ? 'You win' : 'You lose';
   p.innerHTML = `<h2>${head}</h2><div class="cr-sub">${players.length ? scoreOf(H, players) : ''}${r.shots ? ` · you shot ${r.makes}/${r.shots}` : ''}${b ? ` · stake ${H.stakeText(b)}` : ''}</div>`;
-  if (r.hustled) p.appendChild(el('div', 'yd-quote', `${b?.book || 'The book'}: "${g.pick(BOOK.hustled)}"`));
+  if (r.hustled) p.appendChild(el('div', 'yd-quote', clean(`${b?.book || 'The book'}: "${g.pick(BOOK.hustled)}"`)));
   if (!r.forfeit) {
     p.appendChild(el('div', 'yd-lbl', 'Say something'));
     const lr = el('div', 'yd-row');
-    const draw = () => { lr.innerHTML = ''; lines.forEach((l, i) => { const x = el('button', 'btn' + (line === i ? ' on' : ''), l.text); x.onclick = () => { line = i; draw(); }; lr.appendChild(x); }); };
+    const draw = () => { lr.innerHTML = ''; lines.forEach((l, i) => { const x = el('button', 'btn' + (line === i ? ' on' : ''), clean(l.text)); x.onclick = () => { line = i; draw(); }; lr.appendChild(x); }); };
     draw(); p.appendChild(lr);
   }
   const go = el('div', 'yd-go');
@@ -198,7 +199,7 @@ export function openSettle(g: Game, r: GameResult, b: Bet | null, players: Hoope
   p.appendChild(go);
   if (b && !r.won) {
     const n = el('div', 'desc', '<i>Welshing on the book costs you with the Dock Boys and the whole yard, and somebody will come to collect with his hands. Nickels covers anybody\'s marker — and owns anybody who can\'t pay him back.</i>');
-    if (!H.canPay(b)) p.insertBefore(el('div', 'yd-quote', BOOK.cover), go);
+    if (!H.canPay(b)) p.insertBefore(el('div', 'yd-quote', clean(BOOK.cover)), go);
     p.appendChild(n);
   }
   hud.openModal(p);

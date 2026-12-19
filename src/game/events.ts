@@ -103,7 +103,7 @@ export class Events {
         if (!f) return;
         s.fish++;
         this.landFish(f, false);
-        g.notify(`New fish off the morning ferry: ${f.name}, GW-${f.ap.number}. Twenty-two years old and already shaking. The Dock Boys are watching him.`, 'info');
+        g.notify(`New fish off the morning ferry: ${f.name}, GW-${f.ap.number}. Twenty-two years old and already shaking. The Dock Boys are watching him the way gulls watch a dropped sandwich.`, 'info');
         this.uw.log(`${f.name} arrived on the ferry.`);
         return;
       }
@@ -216,7 +216,7 @@ export class Events {
     const rk = g.npc('rourke');
     const crew = [rk, ...this.uw.guards.guardList().filter((p) => !p.key && !p.hidden && p.gstate !== 'chase').slice(0, 2)].filter(Boolean) as Person[];
     const spots = [[20, 16], [28, 16], [36, 16]];
-    crew.forEach((gd, i) => { gd.gstate = 'investigate'; gd.lastSeen = { x: spots[i % 3][0] * TILE + 16, y: spots[i % 3][1] * TILE + 16 }; gd.lostT = -12; gd.bark = i === 0 ? 'Everybody on the rail! Hands where I can see them!' : 'Shakedown! Stand by your cells!'; gd.barkT = 3.5; });
+    crew.forEach((gd, i) => { gd.gstate = 'investigate'; gd.lastSeen = { x: spots[i % 3][0] * TILE + 16, y: spots[i % 3][1] * TILE + 16 }; gd.lostT = -12; gd.bark = i === 0 ? 'Everybody on the rail! Hands where I can fucking see them!' : 'Shakedown! Stand by your cells!'; gd.barkT = 3.5; });
     g.notify('Shakedown! Rourke\'s crew is tossing Block A. Anything in your desk is at risk.', 'bad');
     this.tossAt = g.time + 14;
     this.uw.log('Rourke tossed the block.');
@@ -226,7 +226,7 @@ export class Events {
     const found = g.stash.filter((i) => ITEMS[i].contraband && !ITEMS[i].story && !(i === 'panel' && g.dig > 0) && g.rng.chance(0.55));
     for (const f of found) g.stash.splice(g.stash.indexOf(f), 1);
     if (found.length) { g.infraction('Contraband found in block shakedown', 8, true); g.notify(`They went through your desk. Gone: ${found.map((i) => ITEMS[i].name).join(', ')}.`, 'bad'); }
-    else g.notify('They turned your cell over and found nothing worth taking.', 'good');
+    else g.notify('They turned your cell over, stepped on your photos, and found nothing worth taking.', 'good');
     const r = g.roomOf(g.player);
     if (r && (r.id === 'cellblock' || r.id.startsWith('cell')) && !g.disguised) {
       const gd = g.npc('rourke') || this.uw.guards.guardList()[0];
@@ -244,7 +244,7 @@ export class Events {
     this.savedLights = g.searchlights.map((s) => s.r);
     for (const s of g.searchlights) s.r = 0;
     g.notify('The lights die. Somewhere below the floor a generator coughs twice and gives up. The towers are dark.', 'warn');
-    for (const p of g.people) if (p.kind === 'inmate' && !p.hidden && p.barkT <= 0 && g.rng.chance(0.15)) { p.bark = g.pick(['Ohhh here we go.', 'Lights!', 'Somebody\'s getting stabbed.', 'Shh. Listen.']); p.barkT = 3; }
+    for (const p of g.people) if (p.kind === 'inmate' && !p.hidden && p.barkT <= 0 && g.rng.chance(0.15)) { p.bark = g.pick(['Ohhh shit, here we go.', 'Lights!', 'Somebody\'s getting stabbed tonight.', 'Shh. Listen.']); p.barkT = 3; }
     this.uw.log('The power failed at night.');
   }
   private endBlackout() {

@@ -1,5 +1,6 @@
 /** DOM overlay for in-engine cutscenes: letterbox bars, subtitles, fades, title and document cards. */
 import { pt } from './glyphs';
+import { clean } from '../core/profanity';
 
 const CSS = `
 .scn { position: absolute; inset: 0; pointer-events: none; z-index: 40; }
@@ -85,6 +86,7 @@ export class SceneUI {
   }
 
   say(name: string, text: string) {
+    text = clean(text);
     this.ensure();
     clearInterval(this.typer);
     this.ttlEl.classList.remove('on'); this.docEl.classList.remove('on');
@@ -101,7 +103,7 @@ export class SceneUI {
   title(text: string, sub?: string) {
     this.ensure();
     this.subEl.classList.remove('on');
-    this.ttlEl.innerHTML = `<h2>${esc(text)}</h2>${sub ? `<div>${esc(sub)}</div>` : ''}`;
+    this.ttlEl.innerHTML = `<h2>${esc(clean(text))}</h2>${sub ? `<div>${esc(clean(sub))}</div>` : ''}`;
     void this.ttlEl.offsetWidth;
     this.ttlEl.classList.add('on');
   }

@@ -6,7 +6,7 @@ import type { FID } from './factions';
 
 // ───────────────────────── the shiv (Syndicate initiation, and anybody else's bad idea) ─────────────────────────
 Object.assign(ITEMS, {
-  shiv: { id: 'shiv', name: 'Shiv', desc: 'A strip of scrap ground to a point, handle wrapped in tape. Made for one thing.', icon: 'scrap', color: '#9aa2a8', contraband: true, value: 25 },
+  shiv: { id: 'shiv', name: 'Shiv', desc: 'A strip of scrap ground to a point, handle wrapped in tape. Made for one thing: going in under the ribs, twice, fast.', icon: 'scrap', color: '#9aa2a8', contraband: true, value: 25 },
 } as Record<string, ItemDef>);
 if (!RECIPES.some((r) => r.out === 'shiv')) RECIPES.push({ out: 'shiv', needs: ['scrap', 'tape'] });
 
@@ -36,7 +36,7 @@ export const OPEN_DC: Record<Trait, number> = { steady: 26, hothead: 30, sly: 34
 
 export const HELLO: Record<Trait, string[]> = {
   steady: ['What can I do for you?', 'Afternoon. Or whatever it is. Clocks in here lie.', 'You\'re the one from Cell Three. Heard you keep your word. Rare.'],
-  hothead: ['The fuck you looking at? ...Oh. It\'s you. Fine. What.', 'Make it quick, I got a short fuse and a long day.', 'Somebody\'s getting stomped today. Just haven\'t decided who.'],
+  hothead: ['The fuck you looking at? ...Oh. It\'s you. Fine. What.', 'Make it quick, I got a short fuse and a long day.', 'Somebody\'s getting stomped today. Just haven\'t decided who.', 'I swear to God, one more motherfucker touches my tray.'],
   sly: ['Well, well. To what do I owe.', 'Talk soft. Walls in here have ears, and the ears have cousins.', 'Everybody wants something. What\'s yours?'],
   scared: ['Hey. Hi. I don\'t — I don\'t want trouble.', 'Is this about the — no? Okay. Okay, good.', 'You\'re not with them, are you? Gaff\'s guys? No? Okay.'],
 };
@@ -72,7 +72,7 @@ export const NEED_TALK: Record<Need, string[]> = {
 };
 export const MEMBER_LINES = {
   high: ['Whatever you need. I mean it.', 'Boys are tight. Nobody touches us.', 'Best thing that happened to me in here, swear to God.', 'Say the word.'],
-  mid: ['We good, boss?', 'Holding it down.', 'Quiet day. I like quiet.', 'You need something, I\'m here.'],
+  mid: ['We good, boss?', 'Holding it down.', 'Quiet day. I like quiet.', 'You need something, I\'m here.', 'Nobody\'s fucked with us all week.'],
   low: ['Funny. Thought crews looked after their own.', 'You pay the others? \'Cause I ain\'t seen shit.', 'Starting to wonder what I signed up for.', 'Don\'t "hey" me. What do you want.'],
 };
 /** ambient small talk at your turf (read by src/game/ambient.ts) */
@@ -121,7 +121,7 @@ export const RACKETS: Record<RacketId, { name: string; blurb: string; rate: numb
 
 export const CREW_BARKS = {
   warn: { table: 'Viktor has noticed your little club. He says clubs are for golf.', pier: 'Gaff says enjoy your cute little crew. While it lasts.', count: 'Sol asks that your boys keep their noise off the garden.' } as Record<FID, string>,
-  war: { table: ['Viktor sends his regards.', 'Rent\'s due.', 'Nothing personal.'], pier: ['Ninth Street, motherfucker!', 'Your boys bleed same as anybody.', 'Get off our yard!'], count: ['Enough.'] } as Record<FID, string[]>,
+  war: { table: ['Viktor sends his regards.', 'Rent\'s due.', 'Nothing personal.', 'Hold him. Hold his fucking arm.'], pier: ['Ninth Street, motherfucker!', 'Your boys bleed same as anybody.', 'Get off our yard!'], count: ['Enough.', 'Put him down, son. Gently.'] } as Record<FID, string[]>,
 };
 
 // ───────────────────────── initiations ─────────────────────────

@@ -17,7 +17,7 @@ import { clamp, dist, hash2 } from '../core/util';
 import { ITEMS } from '../data/items';
 import { FACTIONS } from '../data/factions';
 import { DIALOGUE } from '../data/dialogue';
-import { RANKS, PREDATORS, PECK_BARKS, CHORES, SNITCH_OPT, poss } from '../data/dialogue_yard';
+import { RANKS, PREDATORS, PECK_BARKS, CHORES, SNITCH_OPT, poss, LONER } from '../data/dialogue_yard';
 
 export interface Punk { name: string; since: number; loyalty: number; strain: number; held: string | null; lookoutUntil: number; how: string }
 export interface PeckState {
@@ -53,6 +53,8 @@ export class Pecking {
   private fight: string | null = null;
   private pendingBust = false;
   private barkT = 8; private peckT = 20; private secT = 0;
+  /** the yard answering one of Kroll's sermons, a beat after he says it */
+  private heckle: { p: Person; t: number } | null = null;
   private whistled = new Map<number, number>();
 
   constructor(public g: Game) {
@@ -80,6 +82,10 @@ export class Pecking {
       p.key = d.key; p.name = d.name; p.nick = d.nick;
       p.ap = { ...p.ap, build: d.build, mark: d.key === 'dutch' ? 0 : 2, facial: d.key === 'dutch' ? 2 : 0 };
     }
+    // Kroll: an unaffiliated white-power lifer who preaches on the yard and whom everybody despises (atmosphere only;
+    // his lines and dialogue live in dialogue_yard.ts). Same man every run: the first unaffiliated inmate in his cell.
+    const k = g.people.find((p) => p.kind === 'inmate' && !p.key && p.cell === LONER.cell && !g.uw.fidOf(p));
+    if (k) { k.key = LONER.key; k.name = LONER.name; k.nick = LONER.nick; k.ap = { ...k.ap, skin: LONER.skin, hairStyle: 7, facial: 2, build: 2, mark: 2 }; }
   }
   pred(key: string) { return this.g.npc(key); }
   ownerName() { return this.s.owner ? PREDATORS.find((d) => d.key === this.s.owner)!.nick : ''; }
@@ -261,7 +267,8 @@ export class Pecking {
       if (this.s.owner) this.ownerChecks();
     }
     this.barkT -= dt;
-    if (this.barkT <= 0) { this.barkT = g.rng.range(9, 16); this.yardBark(); }
+    if (this.barkT <= 0) { this.barkT = g.rng.range(9, 16); if (!this.sermon()) this.yardBark(); }
+    if (this.heckle && (this.heckle.t -= dt) <= 0) { const h = this.heckle.p; this.heckle = null; if (h.barkT <= 0) { h.bark = g.pick(LONER.heckle); h.barkT = 3.2; } }
     this.peckT -= dt;
     if (this.peckT <= 0) { this.peckT = g.rng.range(18, 34); this.npcPeck(); }
   }
@@ -531,6 +538,15 @@ export class Pecking {
     if (mine >= theirs + 30) return g.pick(['(He straightens up a little.) Hey. We good? We\'re good. I didn\'t say nothing to nobody.', 'Need something? I can get most things. For you, cheap.', '(He moves his tray so you can sit. Nobody asked him to.)']);
     if (theirs >= mine + 30) return g.pick(['Do I know you? No? Then why are you talking.', 'You\'re a fish, right? Smells like it. Go stand somewhere else.', '(He looks you up and down and decides you\'re not worth finishing the sentence for.)']);
     return g.pick(['Day\'s a day. You hanging in?', 'Watch the new screw on the hall. Writes you up for breathing.', 'You see Gaff\'s boys on the court? Somebody\'s gonna get stabbed over a free throw one of these days.', 'Food\'s worse. Didn\'t think that was possible.']);
+  }
+  /** Kroll preaches at whoever's in earshot; a beat later somebody nearby tells him what they think of it */
+  private sermon() {
+    const g = this.g, pl = g.player, k = g.npc(LONER.key);
+    if (!k || k.hidden || k.hostile || k.barkT > 0 || g.period.id !== 'yard' || !g.uw.available(k) || dist(k.x, k.y, pl.x, pl.y) > 320 || !g.rng.chance(0.4)) return false;
+    k.bark = g.pick(LONER.sermon); k.barkT = 3.6;
+    const h = g.people.find((p) => p.kind === 'inmate' && p !== k && p !== pl && !p.hidden && g.uw.available(p) && p.barkT <= 0 && dist(p.x, p.y, k.x, k.y) < 170);
+    if (h) { this.heckle = { p: h, t: 2.2 }; h.dir = Math.atan2(k.y - h.y, k.x - h.x); }
+    return true;
   }
   private yardBark() {
     const g = this.g, pl = g.player, pr = g.period.id;

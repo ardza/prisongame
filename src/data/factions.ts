@@ -31,10 +31,10 @@ export const FACTIONS: Record<FID, FactionDef> = {
     },
     rivals: ['pier'],
     barks: {
-      ambient: ['Rent\'s due Friday. It\'s always Friday.', 'Viktor doesn\'t like noise. So we\'re quiet.', 'You want something, ask the Clerk. Not me.', 'Order is cheaper than war. He\'s usually right.', 'Dock kids think this is a playground.', 'Everything\'s for sale. Nothing\'s free.'],
+      ambient: ['Rent\'s due Friday. It\'s always Friday.', 'Viktor doesn\'t like noise. So we\'re quiet.', 'You want something, ask the Clerk. Not me.', 'Order is cheaper than war. He\'s usually right.', 'Dock kids think this is a playground. Playgrounds got sharp edges.', 'Everything\'s for sale. Nothing\'s free.', 'Guy on C missed Friday. Now he\'s missing a finger. Math.'],
       friendly: ['Viktor mentioned you. The good way.', 'Card table\'s open if you want a game tonight.', 'You\'re alright. Pay on time, that\'s all anybody wants.'],
       cold: ['Keep walking.', 'You\'re standing in our sun.', 'We\'re not open. Not for you.', 'See the spade on the wall? Walk around it.'],
-      hostile: ['Your account\'s overdrawn, friend.', 'Brick knows your cell number.', 'You owe. Everybody knows you owe.'],
+      hostile: ['Your account\'s overdrawn, friend.', 'Brick knows your cell number.', 'You owe. Everybody knows you owe.', 'Sleep light, motherfucker.'],
       member: ['Clerk\'s been asking after you.', 'Good to have you in the Syndicate.', 'Pockets clean, head down. That\'s the job.'],
     },
   },
@@ -54,10 +54,10 @@ export const FACTIONS: Record<FID, FactionDef> = {
     },
     rivals: ['table'],
     barks: {
-      ambient: ['The landlord\'s getting old.', 'Nobody gave us anything.', 'Smell that? Low tide. Smells like home.', 'Gaff says the yard\'s ours by summer.', 'Fish are biting today.', 'Viktor charges what he wants because nobody says no.'],
+      ambient: ['The landlord\'s getting old.', 'Nobody gave us shit.', 'Smell that? Low tide. Smells like home.', 'Gaff says the yard\'s ours by summer.', 'Fish are biting today.', 'Viktor charges what he wants because nobody says no.', 'Fuck the landlord. Fuck his spade. Fuck his fat-ass bodyguard.'],
       friendly: ['You\'re alright, for a fish.', 'The Docks got your back. Don\'t make us regret it.', 'Gaff likes you. That\'s rare. Enjoy it.'],
-      cold: ['What are you looking at?', 'This end of the yard\'s spoken for.', 'Tax day\'s coming, fish.'],
-      hostile: ['You\'re gonna get wet.', 'Gaff knows your name now. Congratulations.', 'Walk faster.', 'DB9 runs this court. Read the wall.'],
+      cold: ['The fuck are you looking at?', 'This end of the yard\'s spoken for.', 'Tax day\'s coming, fish.'],
+      hostile: ['You\'re gonna get wet.', 'Gaff knows your name now. Congratulations.', 'Walk faster, bitch.', 'DB9 runs this court. Read the wall.', 'I\'ma open you up like a fish, fish.'],
       member: ['Gaff wants to see you.', 'Orange suits you.', 'Dock Boys. Say it like you mean it.'],
     },
   },
@@ -77,45 +77,47 @@ export const FACTIONS: Record<FID, FactionDef> = {
     },
     rivals: [],
     barks: {
-      ambient: ['Every day is a day.', 'Tomatoes are coming in.', 'Sit down a minute. The yard\'ll still be there.', 'Anger\'s a young man\'s luxury.', 'Sol and Moss have been playing the same chess game since \'04.', 'Day eleven thousand and something. Who\'s counting? We are.'],
+      ambient: ['Every day is a day.', 'Tomatoes are coming in.', 'Sit down a minute. The yard\'ll still be there.', 'Anger\'s a young man\'s luxury.', 'Sol and Moss have been playing the same chess game since \'04.', 'Day eleven thousand and something. Who\'s counting? We are.', 'Kroll\'s at the fence again. Let him bark. Old dogs die barking.'],
       friendly: ['Brother Sol asked after you.', 'You\'re keeping clean. It shows.', 'Come by the garden. There\'s always weeding.'],
       cold: ['We don\'t need trouble, son.', 'Walk on.', 'Not today.'],
-      hostile: ['You brought trouble to the garden.', 'We don\'t sit with men who talk to screws.'],
+      hostile: ['You brought trouble to the garden.', 'We don\'t sit with men who talk to screws.', 'Walk on, son, before these old hands remember what they used to do.'],
       member: ['Morning, brother.', 'Count your days. Nobody else\'s.', 'Sol saved you a tomato.', 'Show me your arm in five years. Then we\'ll talk.'],
     },
   },
 };
 
-export const SNITCH_BARKS = ['Rat.', 'Careful what you say near that one.', 'Heard you\'ve been talking to the screws.', 'Squeak.', 'Somebody\'s been writing letters to the guard room.'];
-export const NEW_FISH_BARKS = ['Fresh meat.', 'Look at him. Shaking.', 'Fish on the line!', 'Give it a week.'];
-export const BRAWL_BARKS = ['Get him!', 'You don\'t walk on our side!', 'Stay down!', 'That\'s for Tuesday!', 'Come on then!'];
+export const SNITCH_BARKS = ['Rat.', 'Careful what you say near that one.', 'Heard you\'ve been talking to the screws.', 'Squeak.', 'Somebody\'s been writing letters to the guard room.', 'Snitches get stitches, motherfucker.', 'Fucking rat.'];
+export const NEW_FISH_BARKS = ['Fresh meat.', 'Look at him. Shaking.', 'Fish on the line!', 'Give it a week.', 'Ten bucks says he cries tonight.'];
+export const BRAWL_BARKS = ['Get him!', 'You don\'t walk on our side!', 'Stay down!', 'That\'s for Tuesday!', 'Come on then!', 'Stomp his fucking head!', 'Stay down, bitch!', 'Get his eyes! Get his eyes!'];
 
 // ───────────────────────── guards ─────────────────────────
 export type Disposition = 'honest' | 'corruptible' | 'sadistic';
 export interface GuardProfile { disp: Disposition; wants: 'cigs' | 'money' | 'both'; greed: number; quirk: string; rumour: string; schemer?: boolean }
 export const GUARD_PROFILES: Record<string, GuardProfile> = {
   'Ofc. Brandt': { disp: 'corruptible', wants: 'cigs', greed: 1, quirk: 'Six years from a pension and counting it in cartons. Takes cigarettes, not cash — cash leaves a trail.', rumour: 'Brandt? Leave a pack on the rail and he forgets your face for the afternoon. Smokes only. He doesn\'t touch cash.' },
-  'Ofc. Mercer': { disp: 'sadistic', wants: 'money', greed: 1.4, quirk: 'Picks on the quiet ones, the sad ones, the ones who won\'t complain. Takes bribes when he feels like it and writes you up when he feels like that.', rumour: 'Stay off Mercer\'s walk when you\'re having a bad day. He can smell it. He likes it.' },
+  'Ofc. Mercer': { disp: 'sadistic', wants: 'money', greed: 1.4, quirk: 'Picks on the quiet ones, the sad ones, the ones who won\'t complain. Takes bribes when he feels like it and writes you up when he feels like that. Keeps a sap in his sock for the ones who do complain.', rumour: 'Stay off Mercer\'s walk when you\'re having a bad day. He can smell it. He likes it. Broke a man\'s hand in a door last Easter and called it an accident three times, smiling.' },
   'Ofc. Huang': { disp: 'honest', wants: 'money', greed: 1, quirk: 'By the book, and he\'s read the book twice. Can\'t be bought. Can be told things.', rumour: 'Don\'t even try Huang. Man reported his own cousin for parking in the warden\'s spot.' },
   'Ofc. Lacey': { disp: 'corruptible', wants: 'money', greed: 1.3, quirk: 'Owes a bookie on the mainland. Wants cash, and lots of it.', rumour: 'Lacey\'s into a bookie for real money. Cash talks to Lacey. Smokes don\'t pay a bookie.' },
   'Ofc. Dorsey': { disp: 'corruptible', wants: 'both', greed: 0.8, quirk: 'Would rather take a bribe than fill in a form. Cheap, lazy, and therefore reliable.', rumour: 'Dorsey\'ll take anything to get out of paperwork. I gave him half a sandwich once. Worked.' },
   'Ofc. Fenn': { disp: 'honest', wants: 'money', greed: 1, quirk: 'New. Nervous. Writes everything down in a little notebook. Bribing Fenn means bribing the notebook.', rumour: 'Fenn\'s new. Writes everything down. You bribe Fenn, you\'re bribing his notebook too.' },
-  'Hal Rourke': { disp: 'sadistic', wants: 'money', greed: 9, schemer: true, quirk: 'Keeps a list. Signs out the night transfers. Cannot be bought by you — someone already owns him.', rumour: 'Rourke? Rourke\'s already bought. Not by anybody in here.' },
+  'Hal Rourke': { disp: 'sadistic', wants: 'money', greed: 9, schemer: true, quirk: 'Keeps a list. Signs out the night transfers. Calls the Black inmates "boy" and the Latino ones by whatever word he feels like that day. Cannot be bought by you — someone already owns him.', rumour: 'Rourke? Rourke\'s already bought. Not by anybody in here. And he don\'t like your kind, whatever your kind is. He don\'t like anybody\'s kind but his.' },
   'Dana Pell': { disp: 'honest', wants: 'money', greed: 1, quirk: 'Says please. Means it. Offer her money and you lose her.', rumour: 'Pell\'s straight. Don\'t insult her. She\'s the only one who\'ll listen when it matters.' },
 };
 
-export const SADIST_LINES = ['Did I say you could look at me?', 'Something funny, inmate?', 'Arms out. Because I said so.', 'You look tired. Want me to give you a reason?', 'Wall. Now.'];
-export const SADIST_REPLIES = ['...Yes, sir.', 'Nothing funny, sir.', '(stares at the floor)', 'Just walking, Officer.'];
+export const SADIST_LINES = ['Did I say you could look at me, boy?', 'Something funny, inmate? Smile again. I\'ll fix your teeth for free.', 'Arms out. Because I said so. Because I can.', 'You look tired. Want me to give you a reason?', 'Wall. Now. Nose on the paint.', 'Back home I\'d run your kind off my road. In here they pay me for it.', 'Go on. Swing. Make my fucking week.'];
+export const SADIST_REPLIES = ['...Yes, sir.', 'Nothing funny, sir.', '(stares at the floor)', 'Just walking, Officer.', '(says nothing; his jaw works)'];
 
 // ───────────────────────── rumours from ordinary inmates ─────────────────────────
 export const LORE_RUMOURS = [
   'The Syndicate and the Dock Boys have been circling each other since Gaff got here. Somebody bleeds by summer.',
-  'Clerk lends money. Twenty percent a week. Don\'t miss Friday.',
+  'Clerk lends money. Twenty percent a week. Don\'t miss Friday. Brick collects Saturdays, and Brick doesn\'t take checks. He takes thumbs.',
   'The old men in the garden? Leave them be. Last guy who stepped on Sol\'s tomatoes ate through a straw for a month.',
-  'Gaff\'s boys tax the new fish. Two packs a week. Some pay. Some don\'t, once.',
+  'Gaff\'s boys tax the new fish. Two packs a week. Some pay. Some don\'t, once. Then they pay with interest and a busted eye socket.',
   'Card game at the Canteen after dinner. Table runs it. It\'s straight — Viktor says crooked games are bad for business.',
   'Supply drops come over the south fence sometimes. Whoever gets there first, gets it.',
   'They toss the block when Rourke\'s bored. Keep your desk boring.',
+  'Old man Kroll by the fence? Nazi. Killed a Black kid with a tire iron back in \'94. Nobody\'ll sit with him — not even the Syndicate will take his money. Vance lets him run his mouth, though. Think about that.',
+  'Lynch and Vance are the ones to watch. Lynch\'ll call you every name your mama warned you about, then write you up when you answer.',
 ];
 
 // ───────────────────────── mail & visits ─────────────────────────

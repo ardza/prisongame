@@ -14,6 +14,7 @@ async function newGame(browser) {
   await page.goto(URL);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await page.click('#adv-ok'); // first-launch content advisory
   await page.click('text=New Sentence');
   await page.click('text=Begin Sentence');
   await page.keyboard.press('Escape'); // skip intro cards

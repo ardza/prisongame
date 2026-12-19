@@ -211,7 +211,7 @@ export class Underworld {
     this.crew.onKO(p, by);
     if (p === g.player) {
       const f = this.fidOf(by);
-      if (f && this.s.debt?.fid === f && this.s.debt.strikes >= 2) { this.s.debt.owed = Math.ceil(this.s.debt.owed / 2); this.s.debt.strikes = 1; this.s.debt.due = g.day + 2; g.notify(`"Consider that the interest." Your debt to the Clerk is now $${this.s.debt.owed}.`, 'bad'); this.log('Got beaten over the Clerk\'s money.'); }
+      if (f && this.s.debt?.fid === f && this.s.debt.strikes >= 2) { this.s.debt.owed = Math.ceil(this.s.debt.owed / 2); this.s.debt.strikes = 1; this.s.debt.due = g.day + 2; g.notify(`"Consider that the interest." Brick wipes his knuckles on your shirt. Your debt to the Clerk is now $${this.s.debt.owed}.`, 'bad'); this.log('Got beaten over the Clerk\'s money.'); }
       if (this.approach?.pid === by.id) this.approach = null;
       if (f === 'pier' && this.eco.packs() + g.money > 0) { const took = this.eco.packs() >= 2 ? (this.eco.takePacks(2), '2 packs') : (g.money = Math.max(0, g.money - 10), '$10'); g.notify(`While you were out, the Dock Boys took their tax anyway: ${took}.`, 'bad'); }
       if (this.s.hit) { this.s.hit = null; }
@@ -290,8 +290,8 @@ export class Underworld {
       if (h.key === 'brick' && this.s.brickCalmDay === g.day) continue;
       const ally = this.memberList(j).find((m) => m !== h && this.available(m) && dist(m.x, m.y, pl.x, pl.y) < 300);
       if (!ally) continue;
-      h.hostile = false; h.bark = g.pick(['Fine. Another time.', 'Yeah, yeah.', 'This isn\'t over.']); h.barkT = 3;
-      ally.bark = j === 'count' ? 'Not here. Not today. Walk on.' : j === 'pier' ? 'He\'s a Dock Boy. You want all of us?' : 'He runs with the Syndicate. Think hard.'; ally.barkT = 3.5;
+      h.hostile = false; h.bark = g.pick(['Fine. Another time, motherfucker.', 'Yeah, yeah.', 'This isn\'t over.']); h.barkT = 3;
+      ally.bark = j === 'count' ? 'Not here. Not today. Walk the fuck on.' : j === 'pier' ? 'He\'s a Dock Boy. You want all of us?' : 'He runs with the Syndicate. Think hard.'; ally.barkT = 3.5;
       ally.dir = Math.atan2(h.y - ally.y, h.x - ally.x);
       if (h.key === 'brick') this.s.brickCalmDay = g.day;
       const hf = this.fidOf(h); if (hf) this.adjust(hf, -2, '', true);
@@ -359,7 +359,7 @@ export class Underworld {
     cands.sort((a, b) => dist(a.x, a.y, pl.x, pl.y) - dist(b.x, b.y, pl.x, pl.y));
     const p = cands[0];
     this.approach = { pid: p.id, fid: f, kind, t: 0, waited: 0 };
-    if (kind === 'hit') { if (this.s.hit?.why === 'crew') this.crew.armed(p); p.hostile = true; p.bark = this.s.hit?.why === 'snitch' ? 'Rat!' : 'You know what this is.'; p.barkT = 3; g.notify(`Someone from ${FACTIONS[f].name} is coming for you. ${this.s.joined ? 'Stay near your crew.' : 'Fight, run, or find a guard.'}`, 'bad'); this.approach = null; this.s.hit = null; }
+    if (kind === 'hit') { if (this.s.hit?.why === 'crew') this.crew.armed(p); p.hostile = true; p.bark = this.s.hit?.why === 'snitch' ? 'Rat!' : 'You know what this is. Hands up, bitch.'; p.barkT = 3; g.notify(`Someone from ${FACTIONS[f].name} is coming for you. ${this.s.joined ? 'Stay near your crew.' : 'Fight, run, or find a guard.'}`, 'bad'); this.approach = null; this.s.hit = null; }
     else g.notify(kind === 'extort' ? `One of ${FACTIONS[f].name}'s boys is heading your way.` : 'Someone\'s heading your way.', 'warn');
     return true;
   }
@@ -378,7 +378,7 @@ export class Underworld {
       a.waited += dt;
     }
     if (a.t > 70 && !a.spoke) {
-      p.bark = g.pick(['Walk away, then. We\'ll remember.', 'Next time, fish.', 'Your choice.']); p.barkT = 3;
+      p.bark = g.pick(['Walk away, then. We\'ll remember your face. Enjoy it while it\'s still that shape.', 'Next time, fish.', 'Your choice.']); p.barkT = 3;
       this.adjust(a.fid, -2, '', true);
       this.s.hassle[a.fid] = g.day + 2;
       this.approach = null;
@@ -463,7 +463,7 @@ export class Underworld {
     this.brawl = null;
     if (g.period.id === 'yard') {
       this.yardClosed = true; g.applySchedule();
-      g.notify('Yard closed early. Everybody inside. The block goes quiet and mean.', 'warn');
+      g.notify('Yard closed early. Everybody inside. There\'s blood drying on the court and the block goes quiet and mean.', 'warn');
     }
     g.notify(`${lostA + lostB} men went to Solitary after the fight.`, 'info');
     g.addHeat(this.s.foughtDay === g.day ? 6 : 0);

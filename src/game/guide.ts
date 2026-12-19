@@ -166,7 +166,7 @@ export class Guide {
     // a guard who sees you out during a count shouts you home (no chase — the missed count is the penalty)
     if (g.period.id === 'rollcall' && !inCell && t % 4 === 0 && !g.flags.escaping && (t < 395 || (t >= 720 && t < 1310))) {
       const gd = g.people.find((o) => o.kind === 'guard' && !o.hidden && o.gstate !== 'chase' && dist(o.x, o.y, p.x, p.y) < 7 * TILE && g.los(o.x, o.y - 12, p.x, p.y - 12));
-      if (gd) { gd.dir = Math.atan2(p.y - gd.y, p.x - gd.x); gd.bark = g.pick(['Count! Back to your cell!', `${g.profile.number}! Bars. Now.`, 'You deaf? It\'s count time!']); gd.barkT = 2.5; }
+      if (gd) { gd.dir = Math.atan2(p.y - gd.y, p.x - gd.x); gd.bark = g.pick(['Count! Back to your cell!', `${g.profile.number}! Bars. Now.`, 'You deaf? Count! Get your ass in your cell!']); gd.barkT = 2.5; }
     }
     if (t === 1290) this.tip('rollcall', 'Evening roll call: be inside your cell at 21:50. Two counts a day, a worked shift and no infractions = a good day, which takes extra days off your sentence.');
     if (t === 1320) this.tip('sleep', 'Lights out. Press E on your bunk to sleep through the night — time flies while you sleep.');

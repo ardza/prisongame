@@ -2,6 +2,7 @@
 // gang markets and the card table.
 import type { Game } from '../game/game';
 import { el, clamp } from '../core/util';
+import { clean } from '../core/profanity';
 import { FACTIONS, FIDS, FID, GUARD_PROFILES } from '../data/factions';
 import { ITEMS } from '../data/items';
 import { NAMED } from '../data/characters';
@@ -144,7 +145,7 @@ export function renderFactionsTab(g: Game, c: HTMLElement) {
     const metLeader = g.flags[`met_${F.leader}`] || (f === 'table' && g.flags.met_clerk);
     const members = u.memberList(f).filter((p) => !p.hidden).length;
     const mid = el('div', '', `<h4 style="color:${F.accent}">${F.name} <span class="fx-tag" style="letter-spacing:0.12em">${F.initials}</span></h4><div class="creed">${F.creed}</div>
-      <p>${F.blurb}</p>
+      <p>${clean(F.blurb)}</p>
       <p><b style="color:var(--ink)">Leader:</b> ${metLeader ? F.leaderName : 'someone you haven\'t met yet'} · <b style="color:var(--ink)">Members:</b> ${members} · <b style="color:var(--ink)">Turf:</b> ${F.turfName.yard} (yard), ${F.turfName.free} (evenings)</p>
       <p><b style="color:var(--ink)">Ink:</b> ${F.tattoo}${u.s.inked.includes(f) ? ' <i style="color:var(--ink-dim)">You carry it.</i>' : ''}</p>
       <p><b style="color:var(--ink)">What they offer:</b></p><ul>${F.offers.map((o) => `<li>${o}</li>`).join('')}</ul>
@@ -175,7 +176,7 @@ export function renderFactionsTab(g: Game, c: HTMLElement) {
     const k = u.guards.st(p).know, pr = u.guards.profile(p);
     const word = u.guards.knowWord(p);
     const col = !word ? 'var(--ink-faint)' : pr.disp === 'corruptible' ? 'var(--amber)' : pr.disp === 'sadistic' ? 'var(--red)' : 'var(--blue)';
-    const body = k === 'unknown' ? 'Unknown. Ask around, or size him up in conversation (CHA).' : k === 'rumoured' ? `Rumour: "${pr.rumour}"` : pr.quirk;
+    const body = k === 'unknown' ? 'Unknown. Ask around, or size him up in conversation (CHA).' : k === 'rumoured' ? `Rumour: "${clean(pr.rumour)}"` : clean(pr.quirk);
     gw.appendChild(el('div', 'fx-guard', `<b>${p.name}</b> <span class="fx-tag" style="color:${col}">${word || 'unknown'}</span><br>${body}`));
   }
   c.appendChild(gw);

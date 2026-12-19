@@ -1,4 +1,5 @@
 import type { Game } from '../game/game';
+import { clean } from '../core/profanity';
 import type { Person } from '../game/person';
 import { updateAnim } from './people';
 import { TILE, T } from '../world/map';
@@ -366,7 +367,8 @@ class Fx {
         const age = a ? a.barkAge : 1;
         const sc = easeOutBack(Math.min(1, age / 0.2));
         ctx.font = `600 ${Math.round(10 + z * 1.5)}px "Source Sans 3", sans-serif`;
-        const w = ctx.measureText(p.bark).width + 16, h = 21;
+        const bark = clean(p.bark);
+        const w = ctx.measureText(bark).width + 16, h = 21;
         const bx = s.x, by = Math.min(top, s.y) - 8 - h / 2;
         const urgent = p.kind === 'guard' && p.gstate === 'chase';
         ctx.save(); ctx.translate(bx, by + h / 2); ctx.scale(sc, sc); ctx.translate(-bx, -(by + h / 2));
@@ -375,7 +377,7 @@ class Fx {
         ctx.beginPath(); ctx.roundRect(bx - w / 2, by - h / 2, w, h, 7);
         ctx.moveTo(bx - 5, by + h / 2 - 0.5); ctx.lineTo(bx, by + h / 2 + 6); ctx.lineTo(bx + 5, by + h / 2 - 0.5); ctx.fill();
         if (urgent) { ctx.strokeStyle = '#e0352b'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(bx - w / 2, by - h / 2, w, h, 7); ctx.stroke(); }
-        ctx.fillStyle = urgent ? '#ffe2dc' : '#f2ead8'; ctx.fillText(p.bark, bx, by + 1);
+        ctx.fillStyle = urgent ? '#ffe2dc' : '#f2ead8'; ctx.fillText(bark, bx, by + 1);
         ctx.restore();
       }
     }

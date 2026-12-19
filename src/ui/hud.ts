@@ -1,4 +1,5 @@
 import { el, fmtTime, clamp } from '../core/util';
+import { clean } from '../core/profanity';
 import type { Game, UIHooks, Notice } from '../game/game';
 import type { Person } from '../game/person';
 import { ITEMS, RECIPES, BACKSTORIES } from '../data/items';
@@ -116,6 +117,7 @@ export class HUD implements UIHooks {
 
   // ───────── hooks ─────────
   notify(msg: string, kind: Notice = 'info') {
+    msg = clean(msg);
     const tip = msg.startsWith('Tip: ');
     const n = el('div', `note ${kind}${tip ? ' tip' : ''}`, tip ? `<b>TIP</b>${msg.slice(5)}` : msg);
     // the same line twice in a row (e.g. two quick period changes) just refreshes the old one
@@ -169,7 +171,7 @@ export class HUD implements UIHooks {
     const show = (node: DNode) => {
       node.do?.(g);
       drawPortrait(pc.getContext('2d')!, npc.ap, 340, node.mood || 'neutral');
-      const text = typeof node.text === 'function' ? node.text(g) : node.text;
+      const text = clean(typeof node.text === 'function' ? node.text(g) : node.text);
       body.innerHTML = `<div class="who">${nm}<small>${title}</small></div>`;
       const tx = el('div', 'txt'); body.appendChild(tx);
       let i = 0; const typer = setInterval(() => { i += 2; tx.textContent = text.slice(0, i); if (i >= text.length) clearInterval(typer); }, 12);
@@ -186,7 +188,7 @@ export class HUD implements UIHooks {
       };
       list.forEach((o, k) => {
         const b = el('button', 'opt');
-        const label = typeof o.text === 'function' ? o.text(g) : o.text;
+        const label = clean(typeof o.text === 'function' ? o.text(g) : o.text);
         b.innerHTML = `<b>${k + 1}</b>${label}${o.check ? `<span class="chk">[${o.check.stat.toUpperCase()} check]</span>` : ''}`;
         b.onclick = () => choose(o);
         opts.appendChild(b);
@@ -201,14 +203,14 @@ export class HUD implements UIHooks {
   // ───────── cards / chapter / ending ─────────
   card(title: string, lines: string[], onDone?: () => void) {
     const c = el('div', 'card');
-    c.innerHTML = `<h1>${title}</h1>` + lines.map((l, i) => `<p style="animation-delay:${0.3 + i * 1.1}s">${l}</p>`).join('') + `<div class="cont">${pt('Click to continue', '{cross} Continue')}</div>`;
+    c.innerHTML = `<h1>${clean(title)}</h1>` + lines.map((l, i) => `<p style="animation-delay:${0.3 + i * 1.1}s">${clean(l)}</p>`).join('') + `<div class="cont">${pt('Click to continue', '{cross} Continue')}</div>`;
     const wrap = this.openModal(c, false);
     const done = () => { if (this.modal === wrap) this.closeModal(); onDone?.(); };
     setTimeout(() => c.addEventListener('click', done), 600);
     this.dlgKeys = (k) => { if (k === 'Enter' || k === ' ' || k === 'e') done(); };
   }
   chapter(n: number, title: string, subtitle: string) {
-    const c = el('div', 'chapter', `<div class="n">Chapter ${['', 'One', 'Two', 'Three', 'Four', 'Five'][n]}</div><div class="t">${title}</div><div class="s">${subtitle}</div>`);
+    const c = el('div', 'chapter', `<div class="n">Chapter ${['', 'One', 'Two', 'Three', 'Four', 'Five'][n]}</div><div class="t">${clean(title)}</div><div class="s">${clean(subtitle)}</div>`);
     this.root.appendChild(c);
     setTimeout(() => c.remove(), 4700);
     this.game.autosave(`Chapter ${n} begins`);
@@ -216,7 +218,7 @@ export class HUD implements UIHooks {
   ending(g: Game, id: string) {
     const e = g.endingData(id);
     const c = el('div', 'ending');
-    const paras = e.text(g).filter(Boolean);
+    const paras = e.text(g).filter(Boolean).map((p) => clean(p));
     c.innerHTML = `<div class="in"><div class="lbl">${['timeserved', 'daylight'].includes(id) ? 'Released' : 'Escaped'}</div><h1>${e.title}</h1>${paras.map((p, i) => `<p style="animation-delay:${0.5 + i * 1.4}s">${p}</p>`).join('')}
       <div class="tally"><div><b>${g.day}</b>Days inside</div><div><b>${g.infractions}</b>Infractions</div><div><b>$${g.money}</b>Commissary</div><div><b>${Object.values(g.rels).filter((v) => v >= 25).length}</b>Real friends</div></div>
       <button class="btn primary" id="endbtn">Return to Main Menu</button></div>`;
@@ -229,7 +231,7 @@ export class HUD implements UIHooks {
     const last = latestSave();
     const c = el('div', 'ending gameover');
     c.innerHTML = `<div class="in"><div class="lbl">Inmate ${g.profile.name} · Deceased</div><h1>You Died</h1>
-      <p style="animation-delay:.6s">Cause of death: ${cause}.</p>
+      <p style="animation-delay:.6s">Cause of death: ${clean(cause)}.</p>
       <p style="animation-delay:1.8s">Greywater logs it as an "in-custody incident." Nobody is disciplined. The bunk is reassigned by Thursday.</p>
       <div class="tally"><div><b>${g.day}</b>Days inside</div><div><b>${g.infractions}</b>Infractions</div><div><b>${Math.max(0, g.sentence)}</b>Days left on sentence</div></div>
       <div class="go-btns">
@@ -244,8 +246,8 @@ export class HUD implements UIHooks {
   }
   choice(title: string, options: { text: string; do: () => void }[]) {
     const p = el('div', 'panel'); p.style.minWidth = '320px';
-    p.appendChild(el('h2', '', title));
-    for (const o of options) { const b = el('button', 'btn', o.text); b.style.cssText = 'display:block;width:100%;margin:6px 0'; b.onclick = () => { this.closeModal(); o.do(); }; p.appendChild(b); }
+    p.appendChild(el('h2', '', clean(title)));
+    for (const o of options) { const b = el('button', 'btn', clean(o.text)); b.style.cssText = 'display:block;width:100%;margin:6px 0'; b.onclick = () => { this.closeModal(); o.do(); }; p.appendChild(b); }
     this.openModal(p);
   }
 
@@ -387,7 +389,7 @@ export class HUD implements UIHooks {
           const row = el('div', 'person');
           const cv = document.createElement('canvas'); cv.width = 168; cv.height = 168; drawPortrait(cv.getContext('2d')!, n.ap, 168);
           const r = g.relOf(n.key);
-          const info = el('div', '', `<div class="nm">${n.nick ? `"${n.nick}" ` : ''}${n.name}</div><div class="ti">${n.title}</div><p>${n.bio}</p><div class="relbar"><i style="left:50%;width:${Math.abs(r) / 2}%;${r < 0 ? `transform:translateX(-100%);background:var(--red)` : 'background:var(--green)'}"></i></div>`);
+          const info = el('div', '', `<div class="nm">${n.nick ? `"${n.nick}" ` : ''}${n.name}</div><div class="ti">${n.title}</div><p>${clean(n.bio)}</p><div class="relbar"><i style="left:50%;width:${Math.abs(r) / 2}%;${r < 0 ? `transform:translateX(-100%);background:var(--red)` : 'background:var(--green)'}"></i></div>`);
           row.append(cv, info); c.appendChild(row);
         }
       } else if (tab === 'factions') {
