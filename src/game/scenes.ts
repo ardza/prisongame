@@ -295,6 +295,7 @@ export function wardenSpankScene(g: Game, onDone: () => void): Scene {
   const num = g.profile.number;
   const first = g.profile.name.split(' ')[0];
   const swing = (gg: Game) => gg.riot.spankSwing();
+  const SMACK = 0.5; // the hand lands 0.5 s after the swing starts (RiotSystem.spankTick): the line comes up on the smack
   return {
     id: 'warden_spank',
     steps: [
@@ -307,11 +308,11 @@ export function wardenSpankScene(g: Game, onDone: () => void): Scene {
       { t: 'narrate', text: 'Warden Calloway was called away from a very good dinner for this. He has not taken off his napkin.', s: 3.4 },
       { t: 'say', name: 'Warden Calloway', text: `Inmate ${num}. Over my fence. On my island. In my good shoes.`, s: 3.4 },
       { t: 'say', name: 'Warden Calloway', text: 'My father did this to me once. I turned out marvellous.', s: 3.2 },
-      { t: 'do', fn: swing }, { t: 'wait', s: 0.95 },
+      { t: 'do', fn: swing }, { t: 'wait', s: SMACK },
       { t: 'say', name: 'Warden Calloway', text: 'One for the fence.', s: 1.9 },
-      { t: 'do', fn: swing }, { t: 'wait', s: 0.95 },
+      { t: 'do', fn: swing }, { t: 'wait', s: SMACK },
       { t: 'say', name: 'Warden Calloway', text: 'One for the paperwork.', s: 2.0 },
-      { t: 'do', fn: swing }, { t: 'wait', s: 0.95 },
+      { t: 'do', fn: swing }, { t: 'wait', s: SMACK },
       { t: 'say', name: 'Warden Calloway', text: 'And one because I had to cancel dinner.', s: 2.6 },
       { t: 'say', name: first, text: '...Is this even legal?', s: 2.0 },
       { t: 'say', name: 'Warden Calloway', text: 'Stand up straight, son. Solitary is down the hall. Mind the step.', s: 3.0 },

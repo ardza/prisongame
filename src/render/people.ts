@@ -87,6 +87,8 @@ interface Pose {
   face: Face; t: number; seed: number;
   amp: number; run: number;
   crouch: number; lean: number; bob: number; breath: number; sway: number; jump: number;
+  /** stride counter-rotation, -1..1 (shoulders turn against the hips while walking) */
+  twist: number;
   hands: [V3, V3]; feet: [V3, V3];
   headF: number; headDy: number; look: number;
   eyes: 'open' | 'closed' | 'squint' | 'x'; mouth: number;
@@ -321,13 +323,15 @@ export function personSortKey(p: Person) {
 // ───────────────────────── pose building ─────────────────────────
 function basePose(face: Face, t: number, seed: number, bw: number, amp: number, run: number, phase: number): Pose {
   const sR = Math.sin(phase), cR = Math.cos(phase);
-  const legA = 4.2 + run * 2.6, lift = (2 + run * 1.6) * amp;
-  const armA = 3.4 + run * 2.8;
+  const legA = 4.2 + run * 2.6, lift = (0.9 + run * 2.6) * amp;
+  const armA = 4.6 + run * 2.2;
   const tw = 16 * bw;
+  // arms counter-swing the legs; the arm swinging forward bends at the elbow and drifts in toward the body
+  const f0 = -sR * amp, f1 = sR * amp, up0 = Math.max(0, f0) * (0.9 + run * 0.6), up1 = Math.max(0, f1) * (0.9 + run * 0.6);
   return {
     face, t, seed, amp, run,
-    crouch: 0, lean: amp * 0.05 + run * 0.17, bob: -(1 - Math.abs(sR)) * (1 + run * 0.9) * amp, breath: 0, sway: sR * 0.7 * amp, jump: 0,
-    hands: [v3(-sR * armA * amp + run * 2.5, -5.6 - run * 3.6, tw / 2 - 0.4), v3(sR * armA * amp + run * 2.5, -5.6 - run * 3.6, -tw / 2 + 0.4)],
+    crouch: 0, lean: amp * 0.05 + run * 0.17, bob: -(1 - Math.abs(sR)) * (1.35 + run * 0.8) * amp, breath: 0, sway: sR * 0.55 * amp, jump: 0, twist: sR * amp,
+    hands: [v3(f0 * armA + run * 2.5, -5.6 - run * 3.6 - up0, tw / 2 - 0.4 - up0 * 0.6), v3(f1 * armA + run * 2.5, -5.6 - run * 3.6 - up1, -tw / 2 + 0.4 + up1 * 0.6)],
     feet: [v3(sR * legA * amp, -1.5 - Math.max(0, cR) * lift, 3 * bw), v3(-sR * legA * amp, -1.5 - Math.max(0, -cR) * lift, -3 * bw)],
     headF: run * 1.2, headDy: 0, look: 0, eyes: 'open', mouth: 0, expr: 0, fist: [1, 1], prop: null, seated: false,
   };
@@ -895,21 +899,35 @@ let DET = 1;
  * A tapered limb lit in hard steps: near-black outline, base, the half turned from the key light in shadow,
  * and a thin key-lit strip on the other edge. cap: round the start (deltoid, knee).
  */
-function limb(ctx: CanvasRenderingContext2D, a: Pt, b: Pt, wa: number, wb: number, base: string, shadow: string, light: string | null, lit: number, cap: boolean) {
+function limb(ctx: CanvasRenderingContext2D, a: Pt, b: Pt, wa: number, wb: number, base: string, shadow: string, light: string | null, lit: number, cap: boolean, wm = 0, fm = 0.35) {
   const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
   let nx = -dy / L, ny = dx / L;
   if (nx * lit - ny > 0) { nx = -nx; ny = -ny; } // n points away from the light (upper left, or upper right when lit = 1)
+  // optional belly (bicep, forearm, calf): a third station at fm along the bone with half-width wm
+  const mx = a[0] + dx * fm, my = a[1] + dy * fm, mid = wm > 0;
   ctx.beginPath();
-  quad(ctx, [a[0] + nx * wa, a[1] + ny * wa, b[0] + nx * wb, b[1] + ny * wb, b[0] - nx * wb, b[1] - ny * wb, a[0] - nx * wa, a[1] - ny * wa]);
+  if (mid) {
+    const p = [a[0] + nx * wa, a[1] + ny * wa, mx + nx * wm, my + ny * wm, b[0] + nx * wb, b[1] + ny * wb, b[0] - nx * wb, b[1] - ny * wb, mx - nx * wm, my - ny * wm, a[0] - nx * wa, a[1] - ny * wa];
+    let ar = 0; for (let i = 0; i < 12; i += 2) { const j = (i + 2) % 12; ar += p[i] * p[j + 1] - p[j] * p[i + 1]; }
+    if (ar >= 0) { ctx.moveTo(p[0], p[1]); for (let i = 2; i < 12; i += 2) ctx.lineTo(p[i], p[i + 1]); }
+    else { ctx.moveTo(p[10], p[11]); for (let i = 8; i >= 0; i -= 2) ctx.lineTo(p[i], p[i + 1]); }
+    ctx.closePath();
+  } else quad(ctx, [a[0] + nx * wa, a[1] + ny * wa, b[0] + nx * wb, b[1] + ny * wb, b[0] - nx * wb, b[1] - ny * wb, a[0] - nx * wa, a[1] - ny * wa]);
   if (cap) { ctx.moveTo(a[0] + wa, a[1]); ctx.arc(a[0], a[1], wa, 0, PI * 2); }
   ctx.strokeStyle = OUT; ctx.lineWidth = 1.05; ctx.stroke();
   ctx.fillStyle = base; ctx.fill();
   ctx.fillStyle = shadow; ctx.beginPath();
-  ctx.moveTo(a[0] + nx * wa * 0.12, a[1] + ny * wa * 0.12); ctx.lineTo(b[0] + nx * wb * 0.12, b[1] + ny * wb * 0.12); ctx.lineTo(b[0] + nx * wb, b[1] + ny * wb); ctx.lineTo(a[0] + nx * wa, a[1] + ny * wa);
+  ctx.moveTo(a[0] + nx * wa * 0.12, a[1] + ny * wa * 0.12); ctx.lineTo(b[0] + nx * wb * 0.12, b[1] + ny * wb * 0.12); ctx.lineTo(b[0] + nx * wb, b[1] + ny * wb);
+  if (mid) ctx.lineTo(mx + nx * wm, my + ny * wm);
+  ctx.lineTo(a[0] + nx * wa, a[1] + ny * wa);
   ctx.fill();
   if (light && DET) {
     ctx.fillStyle = light; ctx.beginPath();
-    ctx.moveTo(a[0] - nx * wa * 0.92, a[1] - ny * wa * 0.92); ctx.lineTo(b[0] - nx * wb * 0.92, b[1] - ny * wb * 0.92); ctx.lineTo(b[0] - nx * wb * 0.5, b[1] - ny * wb * 0.5); ctx.lineTo(a[0] - nx * wa * 0.5, a[1] - ny * wa * 0.5);
+    ctx.moveTo(a[0] - nx * wa * 0.92, a[1] - ny * wa * 0.92);
+    if (mid) ctx.lineTo(mx - nx * wm * 0.92, my - ny * wm * 0.92);
+    ctx.lineTo(b[0] - nx * wb * 0.92, b[1] - ny * wb * 0.92); ctx.lineTo(b[0] - nx * wb * 0.5, b[1] - ny * wb * 0.5);
+    if (mid) ctx.lineTo(mx - nx * wm * 0.42, my - ny * wm * 0.42);
+    ctx.lineTo(a[0] - nx * wa * 0.5, a[1] - ny * wa * 0.5);
     ctx.fill();
   }
 }
@@ -974,18 +992,23 @@ function drawRig(ctx: CanvasRenderingContext2D, ap: Appearance, x: number, y: nu
   const legs: [Pt, Pt, boolean][] = [];
   for (let i = 0; i < 2; i++) {
     const s = i === 0 ? legSep : -legSep;
-    const hip: Pt = side ? [0, hipY + s * mir * 0.22] : [face === 0 ? -s + P.sway : s + P.sway, hipY];
+    const tw = i === 0 ? P.twist : -P.twist; // the hip rides forward with its leg; seen from the front it rises on the swing side
+    const hip: Pt = side ? [tw * 0.55, hipY + s * mir * 0.22] : [face === 0 ? -s + P.sway : s + P.sway, hipY - tw * 0.35];
     legs.push([hip, pr(P.feet[i]), side && s * mir < 0]);
   }
   const kneeH: Pt = side ? [1, -0.3] : face === 0 ? [0, 1] : [0, -1];
-  drawLegs(ctx, legs, B, K, side, lit, kneeH, face);
+  drawLegs(ctx, legs, B, K, side, lit, kneeH, face, ap.build === 3 ? 1 : 0);
 
   // ── upper body ──
   ctx.save();
   if (side) { ctx.translate(0, hipY); ctx.rotate(P.lean + (aged ? 0.05 : 0)); ctx.translate(0, -hipY); }
-  else ctx.translate(0, P.lean * (face === 0 ? 2.5 : 1.5));
-  const sx = side ? 1.0 : B.sh - B.arm * 0.75;
-  const shoulders: Pt[] = side ? [[0, shY + 1.6 + sx * mir * 0.22], [0, shY + 1.6 - sx * mir * 0.22]]
+  else {
+    ctx.translate(0, P.lean * (face === 0 ? 2.5 : 1.5));
+    // shoulder roll against the hips: the shoulder over the forward-swinging arm dips a touch
+    if (P.twist) { const roll = P.twist * (face === 0 ? 0.045 : -0.045); ctx.translate(P.sway, hipY); ctx.rotate(roll); ctx.translate(-P.sway, -hipY); }
+  }
+  const sx = side ? 1.0 : B.sh - B.arm * 0.75, stw = P.twist * 0.75;
+  const shoulders: Pt[] = side ? [[-stw, shY + 1.6 + sx * mir * 0.22], [stw, shY + 1.6 - sx * mir * 0.22]]
     : face === 0 ? [[-sx + P.sway, shY + 1.4], [sx + P.sway, shY + 1.4]] : [[sx + P.sway, shY + 1.4], [-sx + P.sway, shY + 1.4]];
   const oldTy = -19 + P.crouch + P.bob - P.breath * 0.35;
   type Layer = 0 | 1 | 2; // behind torso, over torso, over head
@@ -1000,8 +1023,11 @@ function drawRig(ctx: CanvasRenderingContext2D, ap: Appearance, x: number, y: nu
   const band = ap.accent && ap.outfit === 'inmate' ? (side ? (mir > 0 ? 0 : 1) : 1) : -1;
   const pass = (L: Layer) => {
     for (let i = 0; i < 2; i++) if (layers[i] === L) {
-      const a = shoulders[i];
-      drawArm(ctx, ap, K, o, B, a, pr(P.hands[i]), side ? [-1, 0.45] : [(Math.sign(a[0] - P.sway) || 1) * 0.55, 1], P.fist[i], i === band, L === 0, lit);
+      const a = shoulders[i], h = pr(P.hands[i]);
+      // a hanging arm (hand well below the chest) is nearly straight: the elbow sits back and tucks in to the ribs instead of bowing out
+      const hang = h[1] > a[1] + 8, out = Math.sign(a[0] - P.sway) || 1;
+      const hint: Pt = side ? [-1, 0.45] : hang ? [-out * 0.55, 1] : [out * 0.55, 1];
+      drawArm(ctx, ap, K, o, B, a, h, hint, P.fist[i], i === band, L === 0, lit, side ? (hang ? 0.55 : 1) : hang ? 0.35 : 0.5);
     }
     if (P.prop && propLayer === L) P.prop(ctx, P, pr);
   };
@@ -1039,7 +1065,7 @@ function shadowSprite(w: number) {
   return c;
 }
 
-function drawLegs(ctx: CanvasRenderingContext2D, legs: [Pt, Pt, boolean][], B: Body, K: Kit, side: boolean, lit: number, kh: Pt, face: Face) {
+function drawLegs(ctx: CanvasRenderingContext2D, legs: [Pt, Pt, boolean][], B: Body, K: Kit, side: boolean, lit: number, kh: Pt, face: Face, mus: number) {
   const w = B.leg, Pn = K.pants;
   const order = side ? (legs[0][2] ? [0, 1] : [1, 0]) : legs[0][1][1] < legs[1][1][1] ? [0, 1] : [1, 0];
   for (const i of order) {
@@ -1053,8 +1079,8 @@ function drawLegs(ctx: CanvasRenderingContext2D, legs: [Pt, Pt, boolean][], B: B
       knee = [(hip[0] + ank[0]) / 2 + out * bend * 0.12, (hip[1] + ank[1]) / 2 + kh[1] * bend * 0.35];
     }
     const base = C(far ? Pn.shadow : Pn.base), shd = C(far ? Pn.deep : Pn.shadow), lt = far ? null : C(Pn.light);
-    limb(ctx, hip, knee, w, w * 0.84, base, shd, lt, lit, false);
-    limb(ctx, knee, ank, w * 0.84, w * 0.72, base, shd, lt, lit, true);
+    limb(ctx, hip, knee, w * 1.1, w * 0.76, base, shd, lt, lit, false, w * 1.06, 0.3); // thigh: full at the hip, narrowing to the knee
+    limb(ctx, knee, ank, w * 0.78, w * 0.56, base, shd, lt, lit, true, w * (0.86 + mus * 0.1), 0.34); // shin with the calf
     if (DET && !far) { // knee crease and a worn patch
       ctx.strokeStyle = C(Pn.deep); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(knee[0] - w * 0.5, knee[1] + 0.5); ctx.lineTo(knee[0] + w * 0.4, knee[1] - 0.1); ctx.stroke();
     }
@@ -1077,8 +1103,9 @@ function drawLegs(ctx: CanvasRenderingContext2D, legs: [Pt, Pt, boolean][], B: B
 }
 
 /** One arm: sleeve, bare forearm (rolled or short sleeves), cuff, armband, ink and the hand. */
-function drawArm(ctx: CanvasRenderingContext2D, ap: Appearance, K: Kit, o: Look, B: Body, a: Pt, h: Pt, hint: Pt, fist: number, band: boolean, far: boolean, lit: number) {
-  const E = joint(a, h, ARM_SEG, hint[0], hint[1], Math.abs(hint[0]) < 0.9 ? 0.5 : 1);
+function drawArm(ctx: CanvasRenderingContext2D, ap: Appearance, K: Kit, o: Look, B: Body, a: Pt, h: Pt, hint: Pt, fist: number, band: boolean, far: boolean, lit: number, squash: number) {
+  const E = joint(a, h, ARM_SEG, hint[0], hint[1], squash);
+  const mus = ap.build === 3 ? 1 : 0; // the muscular build carries a visible bicep and forearm
   const dx = h[0] - E[0], dy = h[1] - E[1], dl = Math.hypot(dx, dy) || 1, d: Pt = [dx / dl, dy / dl];
   const wrist: Pt = [h[0] - d[0] * B.fore * 0.6, h[1] - d[1] * B.fore * 0.6];
   const Cl = K.cloth, Sk = K.skin;
@@ -1087,14 +1114,19 @@ function drawArm(ctx: CanvasRenderingContext2D, ap: Appearance, K: Kit, o: Look,
   if (bare) {
     const sb = C(far ? Sk.shadow : Sk.base), ss = C(far ? Sk.deep : Sk.shadow);
     const from = o.sleeve === 'short' ? lerpP(a, E, 0.55) : E;
-    if (o.sleeve === 'short') limb(ctx, from, E, B.arm * 0.82, B.fore * 0.95, sb, ss, null, lit, false);
-    limb(ctx, E, wrist, B.fore, B.fore * 0.74, sb, ss, far ? null : C(Sk.light), lit, true);
+    if (o.sleeve === 'short') limb(ctx, from, E, B.arm * (0.86 + mus * 0.1), B.fore * 0.92, sb, ss, null, lit, false);
+    limb(ctx, E, wrist, B.fore * 0.92, B.fore * 0.6, sb, ss, far ? null : C(Sk.light), lit, true, B.fore * (1.02 + mus * 0.16), 0.3); // forearm: swells below the elbow, slim wrist
     if (!far && DET) { // forearm: a vein and the ink
-      ctx.strokeStyle = C(Sk.deep); ctx.lineWidth = 0.3; ctx.globalAlpha = 0.6; ctx.beginPath(); const m0 = lerpP(E, wrist, 0.25), m1 = lerpP(E, wrist, 0.8); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(m1[0] + 0.2, m1[1]); ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = C(Sk.deep); ctx.lineWidth = 0.3; ctx.globalAlpha = 0.6; ctx.beginPath(); const m0 = lerpP(E, wrist, 0.25), m1 = lerpP(E, wrist, 0.8); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(m1[0] + 0.2, m1[1]);
+      if (mus) { // the split between the forearm's two muscle groups, curving off the swell
+        const fx = wrist[0] - E[0], fy = wrist[1] - E[1], fl = Math.hypot(fx, fy) || 1, qx = -fy / fl * B.fore * 0.55, qy = fx / fl * B.fore * 0.55, q0 = lerpP(E, wrist, 0.12), q1 = lerpP(E, wrist, 0.62), qm = lerpP(E, wrist, 0.3);
+        ctx.moveTo(q0[0] + qx * 0.4, q0[1] + qy * 0.4); ctx.quadraticCurveTo(qm[0] + qx, qm[1] + qy, q1[0] + qx * 0.2, q1[1] + qy * 0.2);
+      }
+      ctx.stroke(); ctx.globalAlpha = 1;
     }
     if (ap.ink === 'table' || ap.ink === 'count' || ap.ink?.startsWith('c:')) forearmInk(ctx, ap.ink, E, wrist, B.fore, far);
-    if (o.sleeve === 'short') limb(ctx, a, from, B.arm, B.arm * 0.9, cb, cs, cl, lit, true);
-    else limb(ctx, a, E, B.arm, B.arm * 0.84, cb, cs, cl, lit, true);
+    if (o.sleeve === 'short') limb(ctx, a, from, B.arm * 1.06, B.arm * (0.94 + mus * 0.06), cb, cs, cl, lit, true);
+    else limb(ctx, a, E, B.arm * 1.06, B.arm * 0.8, cb, cs, cl, lit, true, B.arm * (1.0 + mus * 0.14), 0.42); // upper arm: deltoid into the bicep, narrowing to the elbow
     // rolled cuff band
     const ce = o.sleeve === 'short' ? from : E;
     const ux = (ce[0] - a[0]), uy = (ce[1] - a[1]), ul = Math.hypot(ux, uy) || 1, nx = -uy / ul, ny = ux / ul, cw = (o.sleeve === 'short' ? B.arm * 0.95 : B.arm * 0.88) + 0.35;
@@ -1102,8 +1134,8 @@ function drawArm(ctx: CanvasRenderingContext2D, ap: Appearance, K: Kit, o: Look,
     ctx.beginPath(); quad(ctx, [c0[0] + nx * cw, c0[1] + ny * cw, ce[0] + nx * cw, ce[1] + ny * cw, ce[0] - nx * cw, ce[1] - ny * cw, c0[0] - nx * cw, c0[1] - ny * cw]);
     ctx.strokeStyle = OUT; ctx.lineWidth = 0.8; ctx.stroke(); ctx.fillStyle = far ? cs : C(Cl.light); ctx.fill();
   } else {
-    limb(ctx, E, wrist, B.arm * 0.84, B.fore * 0.82, cb, cs, cl, lit, true);
-    limb(ctx, a, E, B.arm, B.arm * 0.84, cb, cs, cl, lit, true);
+    limb(ctx, E, wrist, B.arm * 0.8, B.fore * 0.74, cb, cs, cl, lit, true, B.arm * (0.84 + mus * 0.06), 0.3);
+    limb(ctx, a, E, B.arm * 1.06, B.arm * 0.8, cb, cs, cl, lit, true, B.arm * (0.98 + mus * 0.1), 0.42);
     if (!far && DET) { ctx.strokeStyle = C(Cl.deep); ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(E[0] - 0.8, E[1] - 0.4); ctx.lineTo(E[0] + 0.9, E[1] + 0.5); ctx.stroke(); } // elbow crease
     if (ap.outfit === 'riot' && !far) { ell(ctx, OUT, E[0], E[1], B.arm * 0.95, B.arm * 0.85); ell(ctx, C('#2e343b'), E[0], E[1], B.arm * 0.8, B.arm * 0.7); } // elbow pad
   }

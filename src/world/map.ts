@@ -402,7 +402,6 @@ W('camera', 53, 42);
       for (const c of this.cells) {
         if (c.block !== b.id) continue;
         if (c.top) { W('poster', c.x + 1, BY, 1, { seed: c.id * 13 }); if (c.id % 2) W('calendar', c.x + 2, BY); else W('shelfsmall', c.x + 2, BY, 1, { seed: c.id }); }
-        else if (c.id % 3 === 0) W('poster', c.x + 1, b.y1, 1, { seed: c.id * 29 });
         if (c.top) D('footlocker', c.x + 2, c.y, 1, 1, { seed: c.id }); else D('footlocker', c.x + 2, c.y + 2, 1, 1, { seed: c.id });
         D('stain', c.x + 1.4 + (c.id % 3) * 0.4, c.y + 1.6, 0.8, 0.6, { seed: c.id * 7 });
       }
@@ -411,18 +410,23 @@ W('camera', 53, 42);
       D('line', 0, 0, 0, 0, { pts: [BX + 1.1, BY + 7.88, BX + 34.9, BY + 7.88], color: PAINT, size: 2.2 });
       D('text', gx, BY + 2.6, 0, 0, { text: `BLOCK ${b.id}`, color: WHITE, size: 11 });
       D('hatch', gx - 1.5, BY + 1, 3, 0.75, { color: PAINT });
-      W('sign', midX, BY, 1, { text: b.id, color: '#2e4652' }); W('sign', midX + 3, BY, 1, { text: b.id, color: '#2e4652' });
+      if (b.gates.includes(midX + 1) && b.gates.includes(midX + 2)) W('sign', midX + 3, BY, 1, { text: b.id, color: '#2e4652' }); // D: double gate, the clock takes the west slot
+      else { W('sign', midX, BY, 1, { text: b.id, color: '#2e4652' }); W('sign', midX + 3, BY, 1, { text: b.id, color: '#2e4652' }); }
       D('rect', midX + 0.1, BY + 9.1, 3.8, 2.8, { color: 'rgba(40,50,70,0.10)' });
       // wear and clutter, offset per block so the three don't read as copies
       const s = b.id.charCodeAt(0);
       D('crack', BX + 8.5 + (s % 3) * 4, BY + 6.2, 2, 1, { seed: s }); D('stain', BX + 28 - (s % 4) * 2, BY + 6.3, 1.4, 0.8, { seed: s + 5 });
       D('puddle', BX + 14.6 + (s % 2) * 6, BY + 6.4, 1.2, 0.6, { seed: s + 2 });
       D('floordrain', BX + 25.5, BY + 6.5); D('cardcrate', b.cards.x + (b.tvWest ? 2 : -2), b.cy); D('trash', b.tvWest ? BX + 33 : BX + 2, BY + 7);
-      W('board', midX + 1, b.y1, 2, { text: `BLOCK ${b.id} ROSTER` }); W('clock', b.tvWest ? midX : midX + 3, b.y1);
+      // Wall decos paint on a wall's south face, and the south wall's south face is the outside of the building, so
+      // everything meant for the men inside hangs on the north wall: the clock in the gate bay (beside the gate),
+      // the crew's tag over a top-tier toilet. The count board is the cabinet at the officer's station.
+      const freeX = [midX + 1, midX + 2].find((x) => !b.gates.includes(x));
+      if (freeX !== undefined) W('clock', freeX, BY); else W('clock', midX, BY);
       W('camera', b.tvWest ? BX + 33 : BX + 2, b.y1);
       W('vent', BX + 10, b.y1); W('pipes', BX + 25, b.y1);
       D('text', midX + 2, BY + 11.2, 0, 0, { text: 'COUNT 06:00 · 21:30', color: WHITE, size: 6 });
-      const [tg, tc] = TAGS[b.id]; W('tag', b.tvWest ? BX + 5 : BX + 30, b.y1, 1, { text: tg, color: tc });
+      const [tg, tc] = TAGS[b.id]; W('tag', b.tvWest ? BX + 4 : BX + 29, BY, 1, { text: tg, color: tc });
       // the walk: the block letter painted where it leaves the yard
       for (const wx of b.walkGates) D('hatch', wx - 0.5, 62.3, 2, 0.5, { color: PAINT });
       const wc = (b.walkGates[0] + b.walkGates[b.walkGates.length - 1]) / 2 + 0.5;

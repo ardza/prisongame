@@ -119,7 +119,9 @@ export class Hoops {
     const g = this.g;
     const pl = g.player;
     if (this.active || !this.open() || pl.x < 60 * TILE || pl.x > 76 * TILE || pl.y < 46 * TILE || pl.y > 55.5 * TILE) return null;
-    if (best && (best.key || best.kind !== 'inmate' || dist(best.x, best.y, g.player.x, g.player.y) < 22 && !this.pool().includes(best))) return null;
+    // standing on the court itself, the game wins E over whoever's beside you (Gaff hangs about the baseline) unless the objective wants him
+    const r = COURT_RECT, onCourt = pl.x > r.x0 && pl.x < r.x1 && pl.y > r.y0 && pl.y < r.y1;
+    if (best && !(onCourt && best.kind === 'inmate' && best !== g.guide.target?.who) && (best.key || best.kind !== 'inmate' || dist(best.x, best.y, g.player.x, g.player.y) < 22 && !this.pool().includes(best))) return null;
     if (this.pool().length < 1) return null;
     return { label: 'Get in the game (pickup · H-O-R-S-E · 21)', fn: () => openCourt(g) };
   }
@@ -147,11 +149,8 @@ export class Hoops {
     this.watchers = mode === 'shoot' ? [] : g.people.filter((p) => p.kind === 'inmate' && !p.hidden && !this.players.some((h) => h.p === p) && g.uw.available(p) && p.x > r.x0 - 10 && p.x < r.x1 + 10 && p.y > r.y0 - 10 && p.y < r.y1 + 10);
     this.watchers.forEach((p, i) => { p.x = (64 + (i % 2) * 0.5) * TILE + 8; p.y = (47 + i * 2) * TILE + 16; p.path = []; p.act = 'crossed'; p.dir = 0; });
     for (const h of this.players) if (!h.me) { h.p.path = []; h.p.hostile = false; h.p.act = undefined; }
-    if (bet) {
-      const cash = this.cash(bet);
-      this.s.volume += cash;
-      for (const f of this.hooks) { try { f(cash, { mode, won: false }); } catch { /* listener errors never break the game */ } }
-    }
+    // the stake only counts (book volume, your crew's cut) once the game is decided: see finish(). A game that's
+    // called off hands the money back and never touches the book.
     this.horse = { spot: null, setter: null, matching: null };
     this.s.lastDay !== g.day && (this.s.gamesToday = 0, this.s.lastDay = g.day);
     if (mode === 'shoot') { this.practice = { shots: 0, makes: 0, best: 0 }; this.give(this.me()); this.say('Shoot-around', 'Walk off the court to stop'); }
@@ -563,12 +562,7 @@ export class Hoops {
     const b = this.bet!;
     this.offerPending = false;
     if (!this.active) return;
-    if (mult > 1) {
-      const add = this.cash(b) * (mult - 1);
-      b.mult = mult; this.s.volume += add;
-      for (const f of this.hooks) { try { f(add, { mode: this.mode, won: false }); } catch { /* ignore */ } }
-      this.crowd('bet', 3);
-    }
+    if (mult > 1) { b.mult = mult; this.crowd('bet', 3); }
     this.give(this.possessionAfterOffer());
   }
   private possessionAfterOffer() {
@@ -601,7 +595,11 @@ export class Hoops {
     const hustled = !!b && b.mult > 1 && won && b.post[0] >= 2 && b.post[1] / Math.max(1, b.post[0]) >= 0.55 && b.pre[1] / Math.max(1, b.pre[0]) <= 0.4;
     const opps = this.players.filter((h) => !h.me && h.team !== me.team).map((h) => h.p);
     const result = { won, forfeit, hustled, mode: this.mode, opps, makes: this.stats.makes, shots: this.stats.mine };
-    if (b) for (const f of this.hooks) { try { f(0, { mode: this.mode, won }); } catch { /* ignore */ } }
+    if (b) { // settled: the whole stake (doubled or tripled if he ran it up) goes through the book
+      const staked = this.cash(b) * b.mult;
+      this.s.volume += staked;
+      for (const f of this.hooks) { try { f(staked, { mode: this.mode, won }); } catch { /* listener errors never break the game */ } }
+    }
     this.banner = { text: forfeit ? 'FORFEIT' : won ? 'YOU WIN' : 'YOU LOSE', sub: this.scoreLine(), t: 2.2 };
     const players = this.players.slice();
     this.phaseT = forfeit ? 1.1 : 0;

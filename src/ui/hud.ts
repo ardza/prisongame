@@ -42,6 +42,9 @@ export class HUD implements UIHooks {
   private goalFlash = 0;
   private busyTimer = 0;
   private dlgKeys: ((k: string) => void) | null = null;
+  /** Seconds of play left before the controls line fades (day 1 keeps it up regardless; the pause menu shows its own copy). */
+  private keysLeft = 60;
+  private lastUpd = performance.now();
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -108,6 +111,11 @@ export class HUD implements UIHooks {
     if (it && !this.modal) { this.prompt.classList.remove('hidden'); this.prompt.innerHTML = `${glyph('interact')}${it.label}`; }
     else this.prompt.classList.add('hidden');
     this.sleepfx.classList.toggle('hidden', !g.player.sleeping);
+    // controls line: up all of day 1 and for the first minute after a load, then out of the way
+    const now = performance.now();
+    if (!g.inMenu && !g.paused && !g.scene.active) this.keysLeft -= Math.min(0.25, (now - this.lastUpd) / 1000);
+    this.lastUpd = now;
+    this.keys.classList.toggle('faded', g.day > 1 && this.keysLeft <= 0);
     fxFrame(this, g);
     riotHud(this, g);
     yardFrame(this, g);
@@ -465,6 +473,7 @@ export class HUD implements UIHooks {
     add('Settings', () => { this.closeModal(); settings(); });
     add('Quit to main menu', () => { g.autosave(); this.closeModal(); this.onQuit(); });
     this.openModal(p);
+    this.modal!.appendChild(el('div', 'keys', controlsHint())); // the controls are always a pause away
   }
 }
 

@@ -206,10 +206,12 @@ export class Game {
     }
     this.uw?.afterSchedule();
     this.riot?.afterSchedule();
+    this.pop?.afterSchedule();
     if (initial) return;
   }
 
   private onNewPeriod(p: Period) {
+    if (this.riot?.locked() || this.pop?.cellsLocked()) return; // locked in: the timetable means nothing until it lifts
     if (p.id === 'lockdown' && p.from === 1320) this.notify('Lights out. Cell doors locked.', 'warn');
     else this.notify(`${p.name} — ${this.periodHint(p)}`);
   }
@@ -998,7 +1000,7 @@ export class Game {
       const d = dist(p.x, p.y, this.player.x, this.player.y);
       if (this.player.ko > 0) { p.hostile = false; return; }
       if (d > 26) this.steer(p, this.player.x, this.player.y, dt, 1.3);
-      else { p.moving = false; p.dir = Math.atan2(this.player.y - p.y, this.player.x - p.x); if (p.attackCd <= 0 && this.rng.chance(0.06)) this.punch(p); }
+      else { p.moving = false; p.dir = Math.atan2(this.player.y - p.y, this.player.x - p.x); if (p.attackCd <= 0 && this.rng.chance(dt * 3.7)) this.punch(p); } // ~0.28 s to swing, whatever the frame rate (was 6% a frame)
       if (d > 500) { p.hostile = p.key === 'brick'; }
       return;
     }

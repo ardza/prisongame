@@ -155,6 +155,7 @@ export class Ambient {
     if (s.mode && g.time - s.last > 3) this.endMode(gd, s);
     s.last = g.time;
     if (s.mode) return this.runMode(gd, s, dt);
+    if (g.pop?.onDesk(gd)) return false; // desk duty: no wandering off
     s.cd -= dt;
     if (s.cd > 0) return false;
     s.cd = 1;

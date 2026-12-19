@@ -71,7 +71,9 @@ export const POP = {
   naturalFrail: 0.0008,       // … plus this × frailty
   lodFar: { x: 1100, y: 680 },// off-screen distance (px) beyond which inmates tick at 1/3 rate
   pathBudget: 8,              // A* runs per frame
-  lockMinutes: 45,            // soft lockdown after a violent death
+  lockMinutes: 45,            // soft lockdown after a violent death: cell doors locked this long…
+  lockGrace: 12,              // …once the men have had this many minutes to walk home (stragglers are walked in by the guards)
+  deskMins: 25,               // minutes in each hour a block officer spends at his desk
   eatMins: 22,                // how long a man sits over a meal once he reaches the canteen
 };
 
@@ -103,6 +105,11 @@ const DAY_ROUTES: Record<string, [number, number][]> = {
 const NIGHT_ROUTES: Record<string, [number, number][]> = {
   'Ofc. Sutter': [[13, 72], [44, 72]], 'Ofc. Haskell': [[51, 72], [82, 72]], 'Ofc. Merritt': [[32, 86], [63, 86]],
 };
+/** Desk duty: which officer staffs each block's desk, by day or by night, and when in the hour (offset staggers the blocks). */
+const DESK_DUTY: Record<string, { blk: 'B' | 'C' | 'D'; when: 'day' | 'night' | 'any'; off: number }> = {
+  'Ofc. Kaplan': { blk: 'B', when: 'day', off: 0 }, 'Ofc. Sutter': { blk: 'B', when: 'night', off: 0 },
+  'Ofc. Haskell': { blk: 'C', when: 'any', off: 40 }, 'Ofc. Merritt': { blk: 'D', when: 'any', off: 20 },
+};
 const INTAKE = { x: 74, y: 24 };
 const INFIRMARY = [{ x: 47, y: 31 }, { x: 47, y: 32 }];
 
@@ -118,6 +125,8 @@ export class Population {
   leaving = new Map<number, Leaving>();
   deadIds = new Set<number>();
   lockUntil = 0;
+  /** when the investigation lockdown's cell doors lock (0 = no soft lockdown) */
+  lockFrom = 0;
   natural: { gid: string; at: number; cause: string; day: number } | null = null;
   pendingRelease: string[] = [];
   /** deaths not yet replaced by the ferry (1–2 come per ferry day) */
@@ -331,7 +340,8 @@ export class Population {
     if (t === 485) for (const gid of this.pendingRelease.splice(0)) { const p = this.byGid(gid); if (p) this.release(p); }
     if (t === POP.ferryAt && POP.ferryDays.includes(g.day % 7)) this.ferry();
     if (this.natural && g.day === this.natural.day && t >= this.natural.at) this.fireNatural();
-    if (this.lockUntil && g.time >= this.lockUntil) { this.lockUntil = 0; g.notify('The investigation lockdown is lifted. Movement resumes.', 'info'); }
+    if (this.lockFrom && g.time >= this.lockFrom && !this.herded) this.herd();
+    if (this.lockUntil && g.time >= this.lockUntil) { this.lockUntil = 0; this.lockFrom = 0; this.herded = false; g.applySchedule(); g.notify('The investigation lockdown is lifted. Movement resumes.', 'info'); }
   }
 
   onKO(p: Person, by: Person) {
@@ -388,7 +398,7 @@ export class Population {
   }
   private investigate(d: Death) {
     const g = this.g, pl = g.player;
-    if (!g.isLockdown()) { this.lockUntil = g.time + POP.lockMinutes; g.notify('Lockdown: all inmates back to their cells while the guards work the scene.', 'warn'); }
+    if (!g.isLockdown() && !this.lockUntil) { this.lockFrom = g.time + POP.lockGrace; this.lockUntil = this.lockFrom + POP.lockMinutes; this.herded = false; g.notify('Lockdown: all inmates back to their cells while the guards work the scene.', 'warn'); }
     if (g.period.id === 'yard') { g.uw.yardClosed = true; for (const door of g.map.doors) if (door.lock === 'yard') door.locked = true; }
     g.uw.s.shakePlan = true;
     if (dist(pl.x, pl.y, d.p.x, d.p.y) < 8 * TILE && g.los(pl.x, pl.y - 12, d.p.x, d.p.y - 12)) {
@@ -445,6 +455,34 @@ export class Population {
     if (d.stage === 'return') {
       if (d.tStage > 6 || !this.near(c0, 900, 560)) { for (const o of d.carriers) this.removePerson(o); this.deaths.splice(this.deaths.indexOf(d), 1); }
     }
+  }
+  /** Investigation lockdown: every cell door locked as at night, once the men have had time to get home. The block gates
+   *  stay as the timetable has them so the stretcher crew (staff can't pass a locked cell-type door) can still reach a body. */
+  cellsLocked() { return !!this.lockFrom && this.g.time >= this.lockFrom && this.g.time < this.lockUntil; }
+  private herded = false;
+  /** Called from Game.applySchedule. */
+  afterSchedule() {
+    if (!this.cellsLocked()) return;
+    for (const c of this.g.map.cells) c.door.locked = true;
+  }
+  /** The doors go: anyone still out is walked in by the guards (the player too, unless he's on the run). */
+  private herd() {
+    const g = this.g, pl = g.player;
+    this.herded = true;
+    for (const p of g.people) {
+      if (p.kind !== 'inmate' || p.hidden || !p.cell || p.ko > 0 || p.hostile || this.deadIds.has(p.id) || this.leaving.has(p.id) || g.scene.owns(p) || g.uw.solitary.has(p.id) || g.inOwnCell(p)) continue;
+      if (p.key && this.goal(p)?.tag !== 'cell') continue;
+      const c = g.map.cells[p.cell - 1];
+      this.crowdOf.delete(p.id);
+      p.x = (c.x + 1 + (p.id % 2)) * TILE + 16; p.y = (c.y + 1) * TILE + 16; p.path = []; p.moving = false;
+    }
+    for (const d of this.deaths) d.crowd = d.crowd.filter((q) => this.crowdOf.has(q.id));
+    if (!g.inOwnCell(pl) && pl.cell && !g.flags.busting && !g.flags.escaping && !g.scene.active && !g.ended && pl.ko <= 0) {
+      const c = g.map.cells[pl.cell - 1];
+      pl.x = (c.x + 2) * TILE + 16; pl.y = (c.y + 1) * TILE + 16; pl.path = []; pl.sleeping = false;
+      g.notify('A guard walks you back to your cell. The doors lock behind you.', 'warn');
+    } else g.notify('Cell doors locked for the investigation.', 'warn');
+    g.applySchedule();
   }
   private releaseCrowd(d: Death) { for (const q of d.crowd) this.crowdOf.delete(q.id); d.crowd = []; }
   private finish(d: Death, carried = false) {
@@ -600,15 +638,31 @@ export class Population {
     for (const p of g.people) {
       if (p.kind !== 'guard' || g.scene.owns(p) || p.gstate === 'chase') continue;
       const eg = EXTRA_GUARDS.find((e) => e.name === p.name); if (!eg) continue;
-      if (eg.night) {
-        const nr = NIGHT_ROUTES[p.name];
-        if (night && nr && p.route && p.route.length !== 2) { p.route = nr.map(([x, y]) => ({ x, y })); p.routeI = 0; }
-        if (!night && p.route?.length === 2) { p.route = DAY_ROUTES[p.name].map(([x, y]) => ({ x, y })); p.routeI = 0; }
-        continue;
+      if (!eg.night) {
+        if (night && !p.hidden) { p.hidden = true; p.x = 74 * TILE + 16; p.y = 30 * TILE + 16; p.path = []; p.alert = 0; p.gstate = 'patrol'; this.routeKind.delete(p.id); continue; }
+        else if (!night && p.hidden) { p.hidden = false; p.x = 74 * TILE + 16; p.y = 24 * TILE + 16; p.path = []; }
+        if (p.hidden) continue;
       }
-      if (night && !p.hidden) { p.hidden = true; p.x = 74 * TILE + 16; p.y = 30 * TILE + 16; p.path = []; p.alert = 0; p.gstate = 'patrol'; }
-      else if (!night && p.hidden) { p.hidden = false; p.x = 74 * TILE + 16; p.y = 24 * TILE + 16; p.path = []; }
+      // the block officer spends part of every hour at his desk (Kaplan has B by day, Sutter by night)
+      const dk = DESK_DUTY[p.name], blk = dk && g.map.blocks[dk.blk];
+      const onDesk = !!blk && (dk.when === 'any' || (dk.when === 'night') === night) && (t + dk.off) % 60 < POP.deskMins && p.gstate === 'patrol' && !g.riot?.active();
+      const nr = NIGHT_ROUTES[p.name];
+      const want = onDesk ? 'desk' : night && nr ? 'night' : 'day';
+      if (this.routeKind.get(p.id) === want) continue;
+      this.routeKind.set(p.id, want);
+      p.route = want === 'desk' ? [this.deskSpot(dk.blk) || { ...blk!.post }] : (want === 'night' ? nr : DAY_ROUTES[p.name]).map(([x, y]) => ({ x, y }));
+      p.routeI = 0;
     }
+  }
+  private routeKind = new Map<number, string>();
+  /** the tile right behind (north of) the block officer's desk: he stands at it facing the room */
+  private deskSpot(b: BlockId) { const d = this.g.map.objs.find((o) => o.tag === `desk${b}`); return d ? { x: d.x, y: d.y - 1 } : null; }
+  /** On desk duty (the ambient guard behaviours leave him be, and he faces the desk once he's there). */
+  onDesk(p: Person) {
+    if (this.routeKind.get(p.id) !== 'desk') return false;
+    const r = p.route?.[0];
+    if (r && !p.moving && Math.abs(p.x - (r.x * TILE + 16)) < 18 && Math.abs(p.y - (r.y * TILE + 16)) < 18) p.dir = Math.PI / 2;
+    return true;
   }
 
   // ───────────────────────── voices ─────────────────────────
@@ -655,7 +709,7 @@ export class Population {
     // anyone dead or walking out right now is gone for good in the save
     const gone = [...this.dead.map((d) => d.gid), ...[...this.leaving.values()].map((l) => this.info.get(l.p.id)!.gid)];
     const released = [...this.released, ...[...this.leaving.values()].map((l) => { const inf = this.info.get(l.p.id)!; return { gid: inf.gid, name: l.p.name, nick: l.p.nick, ap: l.p.ap, fid: g.uw.fidOf(l.p), rel: l.p.rel, rep: inf.rep, age: inf.age, frail: inf.frail, persona: inf.persona, day: g.day, times: (inf.returned || 0) + 1 }; })];
-    return { v: 2, nextGid: this.nextGid, live, arrivals, dead: this.dead, gone, released, memorial: this.memorial, natural: this.natural, pendingRelease: this.pendingRelease, lockUntil: this.lockUntil, replaceOwed: this.replaceOwed, nextFreshDay: this.nextFreshDay };
+    return { v: 2, nextGid: this.nextGid, live, arrivals, dead: this.dead, gone, released, memorial: this.memorial, natural: this.natural, pendingRelease: this.pendingRelease, lockUntil: this.lockUntil, lockFrom: this.lockFrom, replaceOwed: this.replaceOwed, nextFreshDay: this.nextFreshDay };
   }
   load(s: any) {
     const g = this.g;
@@ -665,7 +719,7 @@ export class Population {
     this.replaceOwed = s.replaceOwed || 0;
     if (typeof s.nextFreshDay === 'number') this.nextFreshDay = s.nextFreshDay;
     this.nextGid = s.nextGid || 1; this.dead = s.dead || []; this.released = s.released || []; this.memorial = s.memorial || [];
-    this.natural = s.natural || null; this.pendingRelease = s.pendingRelease || []; this.lockUntil = s.lockUntil || 0;
+    this.natural = s.natural || null; this.pendingRelease = s.pendingRelease || []; this.lockUntil = s.lockUntil || 0; this.lockFrom = s.lockFrom || 0; this.herded = !!this.lockFrom && this.g.time >= this.lockFrom;
     const gone = new Set<string>([...(s.gone || []), ...this.released.map((r: RosterRec) => r.gid)]);
     for (const p of [...g.people]) {
       const inf = this.info.get(p.id); if (!inf) continue;

@@ -38,6 +38,8 @@ export class Initiations {
   /** NPCs held at a scripted spot (tile goals); Ambient treats them as busy */
   holds = new Map<number, { x: number; y: number; tag: string }>();
   private jokeT = 8;
+  /** share of each jump-in punch handed back (plus STR/400): tuned so a man who just takes it stays up about 60% of the time */
+  soften = 0.4;
   constructor(public uw: Underworld) {}
   get g() { return this.uw.g; }
   get s() { return this.uw.s.init as InitState | null; }
@@ -186,7 +188,7 @@ export class Initiations {
       j.cd.set(p.id, p.attackCd);
       if (p.ko <= 0 && !p.hostile && j.t < JUMP_SECS) p.hostile = true;
     }
-    if (pl.hp < j.hp && pl.ko <= 0) { const lost = j.hp - pl.hp; pl.hp = Math.min(j.hp, pl.hp + lost * (0.3 + g.stats.str / 400)); j.taken++; }
+    if (pl.hp < j.hp && pl.ko <= 0) { const lost = j.hp - pl.hp; pl.hp = Math.min(j.hp, pl.hp + lost * (this.soften + g.stats.str / 400)); j.taken++; }
     j.hp = pl.hp;
     if (pl.ko > 0) return; // onKO hook finishes it
     // ran
