@@ -35,6 +35,15 @@ export interface Room {
   floor: T; indoor: boolean; lightColor?: string; restricted?: boolean;
 }
 
+/** Purely visual decoration (never affects collision, pathing or interaction). Units are tiles. */
+export interface Deco {
+  kind: string; x: number; y: number; w: number; h: number; flat: boolean;
+  text?: string; color?: string; pts?: number[]; seed: number; size?: number; rot?: number; dash?: boolean;
+}
+/** Decoration mounted on a wall tile (signs, vents, windows...). x,y = wall tile; w = width in tiles. */
+export interface WallDeco { kind: string; x: number; y: number; w: number; text?: string; color?: string; seed: number }
+const FLAT_DECOS = new Set(['rug', 'puddle', 'stain', 'oil', 'crack', 'line', 'text', 'hatch', 'sawdust', 'path', 'flowers', 'clover', 'leaves', 'floordrain', 'court', 'track', 'gravel', 'tiremarks', 'mat', 'rect', 'arrow', 'pebbles', 'rope']);
+
 export interface Light { x: number; y: number; r: number; color: string; intensity: number; room?: string; flicker?: number; kind?: 'ceiling' | 'lamp' | 'flood' | 'window' }
 
 export class WorldMap {
@@ -44,6 +53,8 @@ export class WorldMap {
   doors: Door[] = [];
   objs: Obj[] = [];
   lights: Light[] = [];
+  decos: Deco[] = [];
+  wallDecos: WallDeco[] = [];
   objGrid: (Obj | null)[] = new Array(MAP_W * MAP_H).fill(null);
   cells: { id: number; x: number; y: number; w: number; h: number; door: Door; bed: { x: number; y: number } }[] = [];
   spots: Record<string, { x: number; y: number }[]> = {};
@@ -91,6 +102,15 @@ export class WorldMap {
     this.lights.push({ x: x * TILE, y: y * TILE, r: r * TILE, color, intensity, ...extra });
   }
 
+  deco(kind: string, x: number, y: number, w = 1, h = 1, extra: Partial<Deco> = {}) {
+    const d: Deco = { kind, x, y, w, h, flat: FLAT_DECOS.has(kind), seed: (this.decos.length * 7919 + x * 131 + y * 17) | 0, ...extra };
+    this.decos.push(d);
+    return d;
+  }
+  wdeco(kind: string, x: number, y: number, w = 1, extra: Partial<WallDeco> = {}) {
+    this.wallDecos.push({ kind, x, y, w, seed: (this.wallDecos.length * 104729 + x * 31 + y) | 0, ...extra });
+  }
+
   doorAt(x: number, y: number) { return this.doors.find((d) => d.x === x && d.y === y); }
   roomIdAt(px: number, py: number): Room | null {
     const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
@@ -109,6 +129,159 @@ export class WorldMap {
     if (OPAQUE.has(this.get(tx, ty))) return true;
     const d = this.doorAt(tx, ty);
     return !!(d && !d.barred && d.open < 0.5);
+  }
+
+
+  /** Visual-only dressing. Nothing here is solid, tagged or interactive. */
+  private decorate() {
+    const D = (k: string, x: number, y: number, w = 1, h = 1, e: Partial<Deco> = {}) => this.deco(k, x, y, w, h, e);
+    const W = (k: string, x: number, y: number, w = 1, e: Partial<WallDeco> = {}) => this.wdeco(k, x, y, w, e);
+    const PAINT = '#d9b44a', WHITE = '#e6e1d3';
+
+    // ── Cell Block A ──
+    for (const c of this.cells) {
+      const top = c.y === 11;
+      W('poster', c.x + 1, 10, 1, { seed: c.id * 13 });
+      if (c.id % 2 === 0) W('calendar', c.x + 2, 10);
+      else W('shelfsmall', c.x + 2, 10, 1, { seed: c.id });
+      if (top) D('footlocker', c.x + 2, c.y, 1, 1, { seed: c.id });
+      else D('footlocker', c.x + 2, c.y + 2, 1, 1, { seed: c.id });
+      D('stain', c.x + 1.4 + (c.id % 3) * 0.4, c.y + 1.6, 0.8, 0.6, { seed: c.id * 7 });
+    }
+    // concrete pillars that close the notches between cell fronts
+    for (const x of [17, 22, 27, 32, 37, 42]) D('pillar', x, 14);
+    for (const x of [17, 22, 27, 32, 37]) D('pillar', x, 18);
+    // corridor floor paint: walk lines + block stencil
+    D('line', 0, 0, 0, 0, { pts: [13.1, 15.12, 42.9, 15.12], color: PAINT, size: 2.2 });
+    D('line', 0, 0, 0, 0, { pts: [13.1, 17.88, 37.5, 17.88], color: PAINT, size: 2.2 });
+    D('text', 40.5, 20.2, 0, 0, { text: 'BLOCK A', color: WHITE, size: 11 });
+    D('hatch', 39, 21, 3, 0.75, { color: PAINT });
+    D('crack', 24.5, 16.2, 2, 1, { seed: 4 }); D('stain', 31, 16.3, 1.4, 0.8, { seed: 9 }); D('puddle', 19.6, 16.4, 1.2, 0.6, { seed: 3 });
+    D('floordrain', 29.5, 16.5);
+    W('camera', 13, 18); W('vent', 39, 22);
+
+    // ── Canteen ──
+    W('menu', 50, 10, 2); W('sign', 47, 10, 2, { text: 'CANTEEN', color: '#2e4652' }); W('clock', 54, 10);
+    W('poster', 56, 10, 1, { seed: 91, text: 'WASH' }); W('vent', 45, 10);
+    D('trash', 44, 21); D('trash', 44, 11); D('cooler', 59, 20);
+    D('stain', 48.2, 14.3, 1, 0.6, { seed: 21 }); D('stain', 54.6, 17.2, 1, 0.6, { seed: 22 }); D('mat', 51.5, 21.2, 2, 0.7);
+    // ── Kitchen ──
+    W('hood', 61, 10, 2); W('hood', 64, 10, 2); W('pots', 63, 10); W('shelfcans', 66, 10, 2); W('pipes', 61, 22);
+    D('sacks', 62, 21); D('mop', 67, 21); D('floordrain', 63.5, 18.5); D('puddle', 63, 19, 1.4, 0.7, { seed: 5 }); D('stain', 65, 13.6, 1, 0.6, { seed: 31 });
+    // ── Guard room ──
+    D('coffee', 72, 11, 2, 1); D('cooler', 69, 21); W('board', 72, 10, 2, { text: 'DUTY ROSTER' });
+    W('sign', 73, 22, 2, { text: 'STAFF ONLY', color: '#7a2b25' }); D('rect', 70.1, 15.1, 4.8, 3.8, { color: 'rgba(40,50,70,0.10)' });
+    // ── Warden ──
+    D('rug', 77, 12, 5, 4.2, { color: '#5c4a2e', seed: 2 });
+    D('flag', 81, 11); D('sofa', 79, 21, 3, 1); D('ctable', 80, 19.7, 1, 0.8);
+    W('window', 79, 10, 2); W('diploma', 78, 10); W('photo', 81, 10);
+    // ── Hallway ──
+    W('sign', 41, 22, 2, { text: 'CELL BLOCK A', color: '#2e4652' });
+    W('sign', 53, 22, 2, { text: 'CANTEEN', color: '#2e4652' });
+    W('sign', 65, 22, 2, { text: 'KITCHEN', color: '#2e4652' });
+    W('sign', 72, 22, 2, { text: 'GUARD ROOM', color: '#7a2b25' });
+    W('sign', 77, 22, 3, { text: 'ADMINISTRATION', color: '#3a2f28' });
+    W('board', 46, 22, 2, { text: 'NOTICES' }); W('clock', 59, 22); W('extinguisher', 35, 22); W('extinguisher', 68, 22);
+    W('poster', 25, 22, 1, { seed: 5, text: 'RULES' }); W('poster', 30, 22, 1, { seed: 17 }); W('camera', 57, 22); W('camera', 20, 22);
+    W('vent', 16, 22); W('vent', 62, 22); W('pipes', 33, 22); W('pipes', 82, 22);
+    D('line', 0, 0, 0, 0, { pts: [13.2, 23.12, 82.8, 23.12], color: PAINT, size: 2 });
+    D('line', 0, 0, 0, 0, { pts: [13.2, 25.88, 82.8, 25.88], color: PAINT, size: 2 });
+    for (const [x, t] of [[17, 'LAUNDRY'], [28, 'WORKSHOP'], [39, 'LIBRARY'], [49, 'INFIRMARY'], [55, 'YARD'], [60, 'SHOWERS'], [74, 'INTAKE']] as [number, string][])
+      D('text', x + 0.5, 25.1, 0, 0, { text: t, color: WHITE, size: 7 });
+    D('arrow', 55.5, 24.2, 0, 0, { rot: Math.PI / 2, color: WHITE });
+    D('stain', 44, 24, 1.3, 0.7, { seed: 41 }); D('crack', 67, 23.6, 2, 1, { seed: 8 }); D('puddle', 30.5, 24.3, 1, 0.5, { seed: 12 });
+
+    // ── Laundry ──
+    W('sign', 19, 26, 2, { text: 'LAUNDRY', color: '#2e4652' }); W('shelfcans', 14, 26, 2, { color: 'soap' }); W('pipes', 21, 26);
+    D('linen', 14, 40); D('linen', 20, 40); D('rack', 19, 27, 2, 1);
+    D('puddle', 14.2, 31.5, 1.2, 0.6, { seed: 6 }); D('puddle', 20.2, 34.4, 1.1, 0.5, { seed: 7 }); D('floordrain', 17.5, 33.5);
+    // ── Workshop ──
+    W('pegboard', 23, 26, 3); W('pegboard', 31, 26, 3); W('sign', 29, 26, 2, { text: 'SAFETY FIRST', color: '#8a6a18' });
+    D('lumber', 32, 27, 2, 1); D('drum', 33, 37);
+    D('rect', 23.5, 28.3, 9, 2.4, { color: PAINT, dash: true }); D('rect', 23.5, 33.3, 9, 2.4, { color: PAINT, dash: true });
+    D('sawdust', 25.5, 30.2, 1.6, 0.8, { seed: 1 }); D('sawdust', 30, 30.3, 1.4, 0.7, { seed: 2 }); D('sawdust', 25, 35.3, 1.4, 0.7, { seed: 3 }); D('sawdust', 30.4, 35.2, 1.5, 0.8, { seed: 4 });
+    D('oil', 32.6, 38.6, 1, 0.6, { seed: 9 }); D('hatch', 23, 39.2, 4, 0.6, { color: PAINT });
+    // ── Library ──
+    W('sign', 40, 26, 2, { text: 'LIBRARY · QUIET', color: '#3a2f28' }); W('photo', 37, 26, 1, { text: 'map' }); W('clock', 42, 26);
+    D('rug', 38.8, 29.2, 4, 3.6, { color: '#4f5e45', seed: 5 }); D('bookpile', 38, 40); D('plant', 43, 41); D('bookcart', 36, 40, 1, 1);
+    // ── Infirmary ──
+    W('redcross', 47, 26); W('eyechart', 51, 26); W('sign', 44 + 1, 26, 1, { text: 'QUIET', color: '#3c6a6a' });
+    for (const y of [30, 34]) D('curtain', 45, y, 2, 1);
+    D('trolley', 53, 40); D('line', 0, 0, 0, 0, { pts: [48.2, 27.2, 48.2, 41.6], color: '#5e9c9a', size: 3 });
+    // ── Showers ──
+    for (let y = 28; y < 41; y += 2) W('showerhead', 64, y);
+    W('towels', 58, 26, 2); W('mirror', 61, 26, 2);
+    for (let y = 29; y < 41; y += 4) D('floordrain', 61.6, y + 0.4);
+    D('puddle', 61.2, 31, 1.8, 1.2, { seed: 14 }); D('puddle', 60.8, 36.5, 1.6, 1, { seed: 15 }); D('puddle', 61.6, 39.2, 1.4, 0.8, { seed: 16 });
+    // ── Solitary ──
+    for (const y of [26, 31, 36]) W('tally', 66, y, 1, { seed: y });
+    for (const y of [28, 33, 38]) { D('bucket', 65, y + 2); D('stain', 66.5, y + 1, 1.2, 0.8, { seed: y }); }
+    // ── Visitation / storage ──
+    W('sign', 75, 26, 2, { text: 'NO CONTACT', color: '#7a2b25' }); W('clock', 72, 26);
+    D('line', 0, 0, 0, 0, { pts: [72.1, 37.2, 77.9, 37.2], color: '#c9543c', size: 2, dash: true });
+    W('sign', 81, 26, 2, { text: 'EVIDENCE', color: '#3a2f28' });
+    D('boxes', 79, 40); D('boxes', 81, 40); D('boxes', 82, 39);
+
+    // ── Exterior faces of the main block (yard side / loading side) ──
+    for (let x = 23; x <= 82; x++) {
+      if (Math.abs(x - 55) <= 2) continue;
+      if (x % 4 === 1) W('window', x, 42);
+      else if (x % 8 === 3) W('walllamp', x, 42);
+    }
+    W('sign', 57, 42, 2, { text: 'YARD 13:00–17:00', color: '#2e4652' }); W('camera', 53, 42);
+    for (const x of [13, 20]) W('window', x, 42);
+    W('sign', 18, 42, 2, { text: 'DELIVERIES', color: '#8a6a18' }); W('walllamp', 15, 42);
+    // perimeter wall: lamps and cameras on the inner face
+    for (let x = 12; x < 86; x += 9) W(x % 2 ? 'walllamp' : 'camera', x, 7);
+    for (let x = 14; x < 86; x += 11) W('stencil', x, 7, 2, { text: 'NO ENTRY' });
+
+    // ── Yard ──
+    D('court', 60, 46, 16, 9);
+    D('track', 38, 45, 19, 15);
+    D('bleacher', 61, 43, 8, 2); D('bleacher', 62, 55, 7, 2);
+    D('platerack', 24, 46, 1, 2); D('trash', 48, 50); D('trash', 37, 44); D('fountain', 36, 61);
+    D('path', 0, 0, 0, 0, { pts: [56, 44.6, 57.6, 46.6, 59.6, 49.6], size: 0.9 });
+    D('path', 0, 0, 0, 0, { pts: [47, 45.6, 46.6, 47.8, 46.2, 49.6], size: 0.8 });
+    D('path', 0, 0, 0, 0, { pts: [46.2, 55, 46.8, 57.2, 47.2, 59.2], size: 0.7 });
+    D('path', 0, 0, 0, 0, { pts: [38.2, 48, 36.4, 48.2, 34.5, 48.5], size: 0.8 });
+    D('path', 0, 0, 0, 0, { pts: [38.2, 56.5, 35.5, 56.2, 33.2, 56.3], size: 0.7 });
+    D('path', 0, 0, 0, 0, { pts: [56.8, 52, 59.4, 51.5], size: 0.6 });
+    D('pebbles', 25, 49, 8, 2, { seed: 3 });
+    for (const [x, y, w, h] of [[24, 60, 2, 1], [44, 47, 2, 1], [52, 52, 2, 1.5], [41, 56, 1.5, 1], [79, 46, 2, 2], [64, 58, 3, 1.5], [31, 44, 1.5, 0.8]]) D('flowers', x, y, w, h, { seed: x * y });
+    for (const [x, y, w, h] of [[28, 51, 3, 2], [49, 47, 3, 2], [42, 52, 2, 3], [77, 51, 3, 3], [58, 58, 3, 2]]) D('clover', x, y, w, h, { seed: x + y });
+    D('bush', 23, 61); D('bush', 82, 43); D('bush', 23, 43.2); D('bush', 74, 61);
+
+    // ── No man's land: gravel dead-zone inside the perimeter ──
+    D('gravel', 9, 8, 78, 1); D('gravel', 9, 65, 78, 1); D('gravel', 9, 9, 1, 56); D('gravel', 86, 9, 1, 56);
+
+    // ── Loading bay ──
+    D('hatch', 15.5, 43, 4, 0.9, { color: PAINT }); D('rect', 10.6, 44.6, 6, 4, { color: WHITE });
+    D('text', 13.6, 51.2, 0, 0, { text: 'LOADING', color: PAINT, size: 12 }); D('arrow', 10, 46.9, 0, 0, { rot: 0, color: WHITE });
+    D('oil', 12.5, 46, 1.6, 1, { seed: 2 }); D('oil', 14.6, 47.6, 1, 0.6, { seed: 4 }); D('tiremarks', 9, 45.5, 8, 2);
+    D('pallet', 19, 52); D('pallet', 20, 52); D('boxes', 20, 51); D('drum', 10, 53); D('drum', 11, 53.2); D('cone', 18, 46); D('cone', 18, 47.8);
+
+    // ── Main gate & roads outside ──
+    D('booth', 88, 31); D('lamp', 89, 32); D('lamp', 73, 71); D('lamp', 4, 45);
+    D('line', 0, 0, 0, 0, { pts: [91, 35.2, 91, 71.8], color: '#d6b54c', size: 1.6, dash: true });
+    D('line', 0, 0, 0, 0, { pts: [70.2, 73, 89.8, 73], color: '#d6b54c', size: 1.6, dash: true });
+    D('line', 0, 0, 0, 0, { pts: [3, 48.2, 3, 73.8], color: '#d6b54c', size: 1.6, dash: true });
+    D('line', 0, 0, 0, 0, { pts: [4.2, 75, 69.8, 75], color: '#d6b54c', size: 1.6, dash: true });
+    D('hatch', 84, 33, 0.6, 2, { color: PAINT });
+    // ── Dock ──
+    D('bollard', 77, 74.3); D('bollard', 77, 78.4); D('rope', 76, 76.6, 1, 1); D('boxes', 70, 78); D('crates2', 70, 76); D('buoy', 75, 79);
+
+    // ── Trees, bushes and stones on the island outside the walls ──
+    const rng = (i: number) => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+    const nearRoad = (x: number, y: number) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const t = this.get(x + i, y + j); if (t === T.ROAD || t === T.DOCK) return true; } return false; };
+    let n = 0;
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+      if (x >= 6 && x <= 89 && y >= 5 && y <= 68) continue;
+      if (this.get(x, y) !== T.GRASS || nearRoad(x, y)) continue;
+      const r = rng(x * 97 + y * 13);
+      if (r < 0.14) { this.deco('tree', x, y, 1, 1, { seed: n++ }); }
+      else if (r < 0.24) this.deco('bush', x, y, 1, 1, { seed: n++ });
+      else if (r < 0.28) this.deco('flowers', x, y, 1, 1, { seed: n++ });
+    }
   }
 
   build() {
@@ -375,6 +548,7 @@ export class WorldMap {
         if (cur < 0 || this.rooms[cur].w * this.rooms[cur].h > r.w * r.h) this.roomAt[k] = i;
       }
     }
+    this.decorate();
     // doors belong to the room below/right of them for lighting purposes
     for (const d of this.doors) {
       const k = d.y * MAP_W + d.x;
