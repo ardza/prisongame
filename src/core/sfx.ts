@@ -18,10 +18,11 @@
  *     sfx.play('click');          // uses the picked variant for 'click'
  *     sfx.play('hover', 'C');     // force a specific variant
  *
- * Ardza Studios intro (also not wired yet): the intro scene calls
- *     introCue('launch' | 'trail' | 'reveal' | 'alien' | 'end', variant?)
- * at the moments its visuals hit (see INTRO_TIMELINE for the reference
- * timing). The stinger option is picked in the sound lab's intro section.
+ * Ardza Studios intro: src/ui/intro.ts forwards its onCue() cues
+ *     'ignite' | 'launch' | 'zip' | 'reveal' | 'clear' | 'end'
+ * to sfx.introCue(). The intro has its own bus so a skip can fade it out in
+ * about 120 ms (sfx.stopIntro()). The stinger option is picked in the sound
+ * lab's intro section ("intro" in the exported picks); default D.
  *
  * Browsers only allow audio after a user gesture. `sfx.unlock()` is attached
  * to the first pointerdown / keydown / gamepad-driven key event automatically
@@ -67,10 +68,22 @@ class Sfx {
       if (!AC) return;
       this.ctx = new AC({ latencyHint: 'interactive' });
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : this.volume;
+      this.master.gain.value = this.muted ? 0 : this.volume * this.volume;
       this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  /**
+   * Start audio without a gesture where that is allowed: in the Electron build
+   * (autoplayPolicy 'no-user-gesture-required') or once the page has had a user
+   * gesture. In a plain browser before any gesture this does nothing, so no
+   * "AudioContext was not allowed to start" warning is logged.
+   */
+  tryAutoUnlock(): void {
+    const nav = (globalThis as any).navigator;
+    const electron = /Electron\//.test(nav?.userAgent ?? '');
+    if (electron || nav?.userActivation?.hasBeenActive) this.unlock();
   }
 
   /** Attach one-shot listeners that unlock audio on the first user interaction. */
@@ -99,12 +112,33 @@ class Sfx {
   /** Stinger option for the studio intro (picked in the sound lab). */
   introVariant: SfxVariant = 'D';
 
-  /** Play one cue of the Ardza Studios launch intro. */
+  private introBus: GainNode | null = null;
+
+  /**
+   * Play one cue of the Ardza Studios launch intro. Silently does nothing if
+   * audio is not running (plain browser, no gesture yet).
+   */
   introCue(name: IntroCue, variant?: SfxVariant): void {
     const ctx = this.ctx;
     if (!ctx || !this.master || this.muted || this.volume <= 0) return;
     if (ctx.state !== 'running') { void ctx.resume(); return; }
-    renderIntroCue(ctx, this.master, name, variant ?? this.introVariant, ctx.currentTime + 0.005);
+    if (!this.introBus) {
+      this.introBus = ctx.createGain();
+      this.introBus.connect(this.master);
+    }
+    renderIntroCue(ctx, this.introBus, name, variant ?? this.introVariant, ctx.currentTime + 0.005);
+  }
+
+  /** Fade out everything the intro scheduled (skip). Default 120 ms. */
+  stopIntro(fade = 0.12): void {
+    const ctx = this.ctx, bus = this.introBus;
+    if (!ctx || !bus) return;
+    this.introBus = null;
+    const now = ctx.currentTime;
+    bus.gain.cancelScheduledValues(now);
+    bus.gain.setValueAtTime(bus.gain.value, now);
+    bus.gain.linearRampToValueAtTime(0, now + fade);
+    setTimeout(() => { try { bus.disconnect(); } catch { /* gone */ } }, fade * 1000 + 100);
   }
 
   /** 0..1, mapped with a gentle curve so the slider feels even. */

@@ -13,10 +13,13 @@
 // Extra URL params: ?reducedintro forces the reduced-motion version; ?introcapture stops the
 // real-time clock and exposes window.__ardzaIntro.step(dt) so frames can be rendered deterministically.
 //
-// Sound: the intro is silent. Hook audio with onCue(); INTRO_TIMELINE lists every cue and its time.
+// Sound: every cue is forwarded to sfx.introCue() (synth recipes in src/core/sfxRecipes.ts, whose
+// INTRO_TIMELINE must match the one below). A skip fades the intro audio out in about 120 ms. In a plain
+// browser with no user gesture yet the intro is silent; the Electron build allows autoplay.
 
 import { RNG, clamp, lerp } from '../core/util';
 import { padSwallow } from './padnav';
+import { sfx } from '../core/sfx';
 
 export type IntroCue = 'ignite' | 'launch' | 'zip' | 'reveal' | 'clear' | 'end';
 
@@ -138,6 +141,14 @@ export function playStudioIntro(host: HTMLElement): Promise<void> {
   const capture = q.has('introcapture');
   const timeline = reduced ? INTRO_TIMELINE_REDUCED : INTRO_TIMELINE;
   const endT = reduced ? R_END_T : END_T;
+
+  // Sound: the rocket stinger follows the full-motion cues; the reduced version only gets the logo hit.
+  sfx.tryAutoUnlock();
+  const offSound = onCue((c, info) => {
+    if (info.skipped) return sfx.stopIntro();
+    if (info.reduced && c !== 'clear') return;
+    sfx.introCue(c);
+  });
 
   const wrap = document.createElement('div');
   wrap.className = 'ardza-intro';
@@ -586,6 +597,7 @@ export function playStudioIntro(host: HTMLElement): Promise<void> {
     setTimeout(cleanup, 450);
   }
   function cleanup() {
+    offSound();
     cancelAnimationFrame(raf);
     window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('resize', layout);

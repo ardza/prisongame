@@ -75,7 +75,7 @@ function mulberry32(seed: number) {
   };
 }
 
-interface Shared { noise: AudioBuffer; room: AudioBuffer; hall: AudioBuffer }
+interface Shared { noise: AudioBuffer; room: AudioBuffer; hall: AudioBuffer; long: AudioBuffer; brown: AudioBuffer; crackle: AudioBuffer }
 const sharedCache = new WeakMap<Ctx, Shared>();
 
 /** One second of seeded white noise and a short concrete-room impulse response, cached per context. */
@@ -125,7 +125,30 @@ function shared(ctx: Ctx): Shared {
     const norm = 1 / Math.sqrt(e);
     for (let i = 0; i < hlen; i++) d[i] *= norm;
   }
-  s = { noise, room, hall };
+  // Three-second loops for long beds (rocket roar, smoke hiss): white, brown and "crackle".
+  const L3 = sr * 3;
+  const long = ctx.createBuffer(1, L3, sr);
+  const brown = ctx.createBuffer(1, L3, sr);
+  const crackle = ctx.createBuffer(1, L3, sr);
+  {
+    const wd = long.getChannelData(0), bd = brown.getChannelData(0), cd = crackle.getChannelData(0);
+    let b = 0, bpk = 0, cpk = 0, burst = 0;
+    for (let i = 0; i < L3; i++) {
+      const w = rnd() * 2 - 1;
+      wd[i] = w;
+      b = (b + 0.02 * w) * 0.995; bd[i] = b; bpk = Math.max(bpk, Math.abs(b));
+      // Crackle: sparse shock-wave spikes with a skewed size distribution, some in clusters.
+      if (rnd() < 0.0035) burst = (rnd() < 0.5 ? -1 : 1) * Math.pow(rnd(), 2.5);
+      cd[i] = burst * (0.6 + 0.4 * w);
+      burst *= 0.82;
+    }
+    for (let i = 0; i < L3; i++) cpk = Math.max(cpk, Math.abs(cd[i]));
+    for (let i = 0; i < L3; i++) { bd[i] /= bpk; cd[i] /= cpk; }
+    // Fade the loop seams so the 3 s loops don't click.
+    const F = 256;
+    for (const d of [wd, bd, cd]) for (let i = 0; i < F; i++) { d[i] *= i / F; d[L3 - 1 - i] *= i / F; }
+  }
+  s = { noise, room, hall, long, brown, crackle };
   sharedCache.set(ctx, s);
   return s;
 }
@@ -150,20 +173,20 @@ export interface Kit {
   r: (a: number, b: number) => number;
   noise(o: {
     at?: number; dur: number; f: number; f2?: number; q?: number;
-    type?: BiquadFilterType; g: number; a?: number; send?: number;
+    type?: BiquadFilterType; g: number; a?: number; send?: number; pan?: number;
     /** Amplitude modulation rate in Hz (rips, rattles). */
     am?: number;
   }): void;
   tone(o: {
     at?: number; f: number; f2?: number; glide?: number; dur: number;
-    wave?: OscillatorType; g: number; a?: number; lp?: number; send?: number;
+    wave?: OscillatorType; g: number; a?: number; lp?: number; send?: number; pan?: number;
     /** Vibrato rate (Hz) and depth (Hz). */
     vib?: number; vibDepth?: number;
   }): void;
   /** Inharmonic struck-metal partials. */
-  metal(o: { at?: number; f: number; ratios?: number[]; dur: number; g: number; send?: number }): void;
+  metal(o: { at?: number; f: number; ratios?: number[]; dur: number; g: number; send?: number; pan?: number }): void;
   /** Low sine with a fast pitch drop: thumps, stamps, slams. */
-  thunk(o: { at?: number; f: number; f2: number; dur: number; g: number; send?: number }): void;
+  thunk(o: { at?: number; f: number; f2: number; dur: number; g: number; send?: number; pan?: number }): void;
   /**
    * Sustained chord / drone: detuned oscillators per note, attack, hold,
    * release, optional low-pass sweep lp -> lp2 and vibrato.
@@ -171,10 +194,20 @@ export interface Kit {
   pad(o: {
     at?: number; freqs: number[]; dur: number; g: number; a?: number; r?: number;
     wave?: OscillatorType; lp?: number; lp2?: number; q?: number; detune?: number;
-    vib?: number; vibDepth?: number; send?: number;
+    vib?: number; vibDepth?: number; send?: number; pan?: number;
+  }): void;
+  /**
+   * Long automated bed from a looped buffer: gain, filter and playback-rate
+   * breakpoints (seconds after `at`), optional tanh saturation and pan.
+   * Gain must start at 0 and end at 0.
+   */
+  layer(o: {
+    at?: number; src: 'white' | 'brown' | 'crackle'; type?: BiquadFilterType; q?: number;
+    g: [number, number][]; f: [number, number][]; rate?: [number, number][];
+    drive?: number; pan?: number; send?: number;
   }): void;
   /** Very short band-passed noise transient. */
-  click(o: { at?: number; f: number; q?: number; g: number; dur?: number; send?: number }): void;
+  click(o: { at?: number; f: number; q?: number; g: number; dur?: number; send?: number; pan?: number }): void;
 }
 
 /** Attack, hold, exponential release envelope for sustained sounds. Returns end time. */
@@ -192,7 +225,13 @@ function envHold(p: AudioParam, t: number, g: number, a: number, dur: number, r:
 function makeKit(ctx: Ctx, dry: AudioNode, wet: AudioNode, t0: number, seed: number, defSend: number): Kit {
   const rnd = mulberry32(seed);
   const { noise } = shared(ctx);
-  const route = (node: AudioNode, send: number | undefined) => {
+  const route = (node: AudioNode, send: number | undefined, pan?: number) => {
+    if (pan) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      node.connect(p);
+      node = p;
+    }
     node.connect(dry);
     const s = send ?? defSend;
     if (s > 0) {
@@ -234,7 +273,7 @@ function makeKit(ctx: Ctx, dry: AudioNode, wet: AudioNode, t0: number, seed: num
         last = amG;
       }
       last.connect(g);
-      route(g, o.send);
+      route(g, o.send, o.pan);
       const maxOff = Math.max(0, 1 - o.dur - 0.05);
       src.start(t, rnd() * maxOff);
       src.stop(end);
@@ -265,7 +304,7 @@ function makeKit(ctx: Ctx, dry: AudioNode, wet: AudioNode, t0: number, seed: num
         osc.connect(f);
         f.connect(g);
       } else osc.connect(g);
-      route(g, o.send);
+      route(g, o.send, o.pan);
       osc.start(t);
       osc.stop(end);
     },
@@ -286,7 +325,7 @@ function makeKit(ctx: Ctx, dry: AudioNode, wet: AudioNode, t0: number, seed: num
         osc.start(t);
         osc.stop(end);
       });
-      route(bus, o.send);
+      route(bus, o.send, o.pan);
     },
     thunk(o) {
       const t = t0 + (o.at ?? 0);
@@ -296,7 +335,7 @@ function makeKit(ctx: Ctx, dry: AudioNode, wet: AudioNode, t0: number, seed: num
       const g = ctx.createGain();
       const end = env(g.gain, t, o.g, 0.002, o.dur);
       osc.connect(g);
-      route(g, o.send);
+      route(g, o.send, o.pan);
       osc.start(t);
       osc.stop(end);
     },
@@ -335,10 +374,46 @@ function makeKit(ctx: Ctx, dry: AudioNode, wet: AudioNode, t0: number, seed: num
         osc.start(t);
         osc.stop(end);
       }
-      route(g, o.send);
+      route(g, o.send, o.pan);
+    },
+    layer(o) {
+      const t = t0 + (o.at ?? 0);
+      const sh = shared(ctx);
+      const src = ctx.createBufferSource();
+      src.buffer = o.src === 'brown' ? sh.brown : o.src === 'crackle' ? sh.crackle : sh.long;
+      src.loop = true;
+      if (o.rate) {
+        src.playbackRate.setValueAtTime(o.rate[0][1], t + o.rate[0][0]);
+        for (const [tt, v] of o.rate.slice(1)) src.playbackRate.linearRampToValueAtTime(v, t + tt);
+      }
+      const f = ctx.createBiquadFilter();
+      f.type = o.type ?? 'lowpass';
+      f.Q.value = o.q ?? 0.7;
+      f.frequency.setValueAtTime(o.f[0][1], t + o.f[0][0]);
+      for (const [tt, v] of o.f.slice(1)) f.frequency.exponentialRampToValueAtTime(v, t + tt);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      for (const [tt, v] of o.g) g.gain.linearRampToValueAtTime(v, t + Math.max(tt, 0.001));
+      const end = t + o.g[o.g.length - 1][0];
+      g.gain.setValueAtTime(0, end + 0.001);
+      src.connect(f);
+      f.connect(g);
+      let out: AudioNode = g;
+      if (o.drive) {
+        const ws = ctx.createWaveShaper();
+        const n = 1024, curve = new Float32Array(n), k = o.drive, norm = Math.tanh(k);
+        for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(k * x) / norm; }
+        ws.curve = curve;
+        ws.oversample = '2x';
+        g.connect(ws);
+        out = ws;
+      }
+      route(out, o.send, o.pan);
+      src.start(t, rnd() * 2.9);
+      src.stop(end + 0.02);
     },
     click(o) {
-      kit.noise({ at: o.at, dur: o.dur ?? 0.007, f: o.f, q: o.q ?? 2, g: o.g, a: 0.0008, send: o.send });
+      kit.noise({ at: o.at, dur: o.dur ?? 0.007, f: o.f, q: o.q ?? 2, g: o.g, a: 0.0008, send: o.send, pan: o.pan });
     },
   };
   return kit;
@@ -828,160 +903,235 @@ export function renderRecipe(
 }
 
 // ---------------------------------------------------------------------------
-// Ardza Studios launch intro (studio ident before the main menu)
+// Ardza Studios launch intro ("through the smoke")
 // ---------------------------------------------------------------------------
 //
-// The visual intro fires five cues; each stinger option supplies a sound for
-// each cue. Bolder and more musical than the UI set, with a long hall reverb.
+// src/ui/intro.ts fires these cues from its animation clock; the game passes
+// each one to sfx.introCue(). Every stinger sells the rocket launch first
+// (ignition crackle and pops, a building roar with sub-bass, turbulence and
+// shock-wave crackle, then a low-passed recede and a thunder tail), then adds
+// its own musical logo moment. Each cue's sound is pre-shaped to the known
+// gaps between cues, so the roar started at 'launch' already recedes after
+// 'zip' without needing a further message.
 
-export type IntroCue = 'launch' | 'trail' | 'reveal' | 'alien' | 'end';
+export type IntroCue = 'ignite' | 'launch' | 'zip' | 'reveal' | 'clear' | 'end';
 
-export const INTRO_CUES: IntroCue[] = ['launch', 'trail', 'reveal', 'alien', 'end'];
+export const INTRO_CUES: IntroCue[] = ['ignite', 'launch', 'zip', 'reveal', 'clear', 'end'];
 
-/** When each cue fires, in seconds from the start of the ident (visuals should match). */
+/**
+ * When each cue fires, in seconds from the first frame. MUST match
+ * INTRO_TIMELINE in src/ui/intro.ts (scripts/build-soundlab.mjs checks this).
+ */
 export const INTRO_TIMELINE: Record<IntroCue, number> = {
-  launch: 0, trail: 1.3, reveal: 4.2, alien: 6.0, end: 7.3,
+  ignite: 0.25, launch: 0.9, zip: 2.3, reveal: 2.7, clear: 5.5, end: 7.9,
 };
 
-/** Render length of the stinger including the hall tail, in seconds (the audible ident is about 8.5 s; the menu can fade in from about 8 s). */
-export const INTRO_LENGTH = 10;
+/** The glint sweeps across the logo over this window (seconds). */
+export const INTRO_GLINT: [number, number] = [5.5, 6.25];
+
+/** Render length of the full stinger, with a short ring-out past the 7.9 s hand-over. */
+export const INTRO_LENGTH = 8.4;
 
 export const INTRO_CUE_LABELS: Record<IntroCue, string> = {
-  launch: 'Launch (rocket ignition)', trail: 'Trail (exhaust writes ARDZA)', reveal: 'Reveal (STUDIOS fades in)',
-  alien: 'Alien gag', end: 'End (out to menu)',
+  ignite: 'Ignite', launch: 'Lift-off roar', zip: 'Zip out + thunder', reveal: 'Smoke / reveal', clear: 'Clear + glint', end: 'End',
 };
 
 export interface IntroStinger {
   name: string; desc: string; send: number;
-  /** Per-cue balance in dB, so the trail and the alien gag aren't buried under the reveal hit. */
+  /** Per-cue balance in dB. */
   level?: Partial<Record<IntroCue, number>>;
   cues: Record<IntroCue, (k: Kit) => void>;
+}
+
+/** Launch flavour knobs shared by the four stingers. */
+interface RoarStyle {
+  /** Overall roar level. */
+  g: number;
+  /** Extra sub-bass level. */
+  sub: number;
+  /** Shock-wave crackle level. */
+  crackle: number;
+  /** tanh saturation amount. */
+  drive: number;
+  /** Brightest low-pass of the roar at full thrust. */
+  bright: number;
+  /** Synth engine (detuned saws) instead of pure noise turbulence. */
+  synth?: boolean;
+}
+
+const ROAR: Record<SfxVariant, RoarStyle> = {
+  A: { g: 1, sub: 0.9, crackle: 0.55, drive: 1.6, bright: 5200 },
+  B: { g: 0.95, sub: 0.9, crackle: 0.45, drive: 1.4, bright: 4600 },
+  C: { g: 0.85, sub: 0.7, crackle: 0.2, drive: 2.2, bright: 3800, synth: true },
+  D: { g: 1.05, sub: 1.2, crackle: 0.5, drive: 3.0, bright: 3400 },
+};
+
+// Cue gaps (seconds): ignite -> launch 0.65, launch -> zip 1.4, zip -> reveal 0.4, reveal -> clear 2.8, clear -> end 2.4.
+
+function ignite(k: Kit, st: RoarStyle) {
+  // Igniter pops and crackle, then the flame catches with a whoomph.
+  [0, 0.06, 0.13, 0.19, 0.3].forEach((at, i) => {
+    k.click({ at: at + k.r(0, 0.02), f: k.r(900, 2600), q: 0.8, g: 0.5 + i * 0.08, dur: 0.012, pan: k.r(-0.4, 0.4) });
+    k.thunk({ at, f: k.r(160, 240), f2: 70, dur: 0.07, g: 0.35 + i * 0.08 });
+  });
+  k.layer({ src: 'crackle', type: 'bandpass', q: 0.6, f: [[0, 2500], [0.6, 1800]], g: [[0, 0], [0.08, 0.5], [0.5, 0.7], [0.9, 0]], pan: -0.3 });
+  k.layer({ src: 'crackle', type: 'bandpass', q: 0.6, f: [[0, 2200], [0.6, 1600]], g: [[0, 0], [0.1, 0.45], [0.5, 0.65], [0.9, 0]], pan: 0.3 });
+  k.layer({ src: 'white', type: 'lowpass', q: 1, f: [[0, 300], [0.35, 1800], [0.9, 1200]], g: [[0, 0], [0.25, 0.3], [0.6, 0.35], [0.95, 0]], drive: st.drive });
+  k.layer({ src: 'brown', type: 'lowpass', f: [[0, 120], [0.8, 200]], g: [[0, 0], [0.3, 0.35 * st.sub], [0.65, 0.5 * st.sub], [1.0, 0]] });
+  k.thunk({ at: 0.32, f: 70, f2: 35, dur: 0.6, g: 0.5 * st.sub });
+  if (st.synth) k.pad({ freqs: [33, 33.4], dur: 0.95, g: 0.35, a: 0.4, r: 0.3, wave: 'sawtooth', lp: 200, lp2: 500 });
+}
+
+function launch(k: Kit, st: RoarStyle) {
+  // 0..1.4 s: thrust builds as it climbs; 1.4 s = zip (rocket leaves frame) -> low-pass recede, slower "doppler".
+  const G = st.g;
+  const env: [number, number][] = [[0, 0], [0.15, 0.3 * G], [0.7, 0.6 * G], [1.2, 0.95 * G], [1.4, 1.0 * G], [1.8, 0.55 * G], [2.8, 0.2 * G], [4.0, 0.05 * G], [4.4, 0]];
+  const lpCurve: [number, number][] = [[0, 1800], [0.9, st.bright], [1.4, st.bright * 0.8], [2.0, 900], [3.0, 400], [4.4, 180]];
+  const rate: [number, number][] = [[0, 1], [1.4, 1], [3.5, 0.7]];
+  // Turbulence: two decorrelated noise beds for width.
+  k.layer({ src: 'white', type: 'lowpass', q: 0.8, f: lpCurve, g: env.map(([t, v]) => [t, v * 0.55] as [number, number]), rate, drive: st.drive, pan: -0.45 });
+  k.layer({ src: 'white', type: 'lowpass', q: 0.8, f: lpCurve, g: env.map(([t, v]) => [t, v * 0.55] as [number, number]), rate, drive: st.drive, pan: 0.45 });
+  // Body: brown noise in the 80-500 Hz roar region.
+  k.layer({ src: 'brown', type: 'lowpass', q: 1.2, f: [[0, 400], [1.4, 700], [2.6, 250], [4.4, 120]], g: env.map(([t, v]) => [t, v * 0.9] as [number, number]), rate, drive: st.drive * 0.8 });
+  // Sub-bass: stays longest, the ground still shaking.
+  k.layer({ src: 'brown', type: 'lowpass', q: 0.7, f: [[0, 90], [3.6, 60]], g: [[0, 0], [0.3, 0.45 * st.sub], [1.4, 0.95 * st.sub], [2.2, 0.45 * st.sub], [3.6, 0]] });
+  k.pad({ freqs: [34], dur: 2.8, g: 0.35 * st.sub, a: 0.4, r: 1.4, wave: 'sine' });
+  // Shock-wave crackle: strongest as it accelerates, gone once it recedes.
+  if (st.crackle > 0) {
+    for (const pan of [-0.5, 0.5]) {
+      k.layer({ src: 'crackle', type: 'highpass', q: 0.5, f: [[0, 700], [1.4, 900], [2.2, 300]], g: [[0, 0], [0.3, 0.35 * st.crackle], [1.3, 0.9 * st.crackle], [2.0, 0.2 * st.crackle], [2.6, 0]], rate, pan });
+    }
+  }
+  if (st.synth) {
+    // 80s sci-fi engine: detuned saws rising in pitch with thrust, resonant filter sweep.
+    k.pad({ freqs: [41.2, 41.7, 82.4], dur: 3.4, g: 0.5, a: 0.3, r: 1.8, wave: 'sawtooth', lp: 300, lp2: 2200, q: 6, detune: 18 });
+    k.tone({ f: 110, f2: 330, glide: 1.4, dur: 2.2, wave: 'sawtooth', lp: 1400, g: 0.25, a: 0.3 });
+    k.tone({ f: 111, f2: 333, glide: 1.4, dur: 2.2, wave: 'square', lp: 1100, g: 0.15, a: 0.3 });
+  }
+}
+
+function zip(k: Kit, st: RoarStyle, thunder = 1) {
+  // A fast airy whoosh as it leaves the frame, then a distant rolling thunder tail.
+  k.layer({ src: 'white', type: 'bandpass', q: 1.5, f: [[0, 3500], [0.5, 700]], g: [[0, 0], [0.08, 0.35], [0.6, 0]], pan: 0.2 });
+  k.layer({ src: 'brown', type: 'lowpass', q: 0.9, f: [[0, 260], [1.5, 140], [3.2, 70]], g: [[0, 0], [0.5, 0.5 * thunder], [1.2, 0.35 * thunder], [1.8, 0.3 * thunder], [2.7, 0]], drive: st.drive * 0.6 });
+  [0.6, 1.3, 1.9].forEach((at, i) => k.noise({ at, dur: 0.8, f: 160 - i * 25, type: 'lowpass', q: 1, g: 0.35 * thunder / (i + 1), a: 0.25, pan: i % 2 ? 0.4 : -0.4 }));
+}
+
+function smoke(k: Kit, g = 1) {
+  // Soft airy hiss of the smoke cloud, thinning out (2.7 -> ~7.2 s).
+  k.layer({ src: 'white', type: 'bandpass', q: 0.7, f: [[0, 900], [2.0, 1400], [4.5, 2200]], g: [[0, 0], [0.8, 0.22 * g], [2.8, 0.18 * g], [4.5, 0]], pan: -0.3 });
+  k.layer({ src: 'white', type: 'bandpass', q: 0.7, f: [[0, 1100], [2.0, 1700], [4.5, 2600]], g: [[0, 0], [1.0, 0.2 * g], [2.8, 0.16 * g], [4.5, 0]], pan: 0.3 });
+}
+
+/** The glint: a sweep of soft pings left to right across 5.5 -> 6.25 s. */
+function glint(k: Kit, notes: number[], o: { g?: number; ratios?: number[]; dur?: number } = {}) {
+  notes.forEach((m, i) => {
+    const u = i / Math.max(1, notes.length - 1);
+    k.metal({ at: 0.02 + u * 0.7, f: mtof(m), ratios: o.ratios ?? [1, 4.0], dur: o.dur ?? 0.7, g: (o.g ?? 0.12) * (1 - u * 0.3), pan: -0.8 + 1.6 * u });
+  });
+  k.noise({ at: 0.05, dur: 0.6, f: 7000, f2: 11000, type: 'bandpass', q: 1.5, g: 0.05, a: 0.25 });
 }
 
 const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
 export const INTRO_STINGERS: Record<SfxVariant, IntroStinger> = {
   A: {
-    name: 'Retro synth', send: 0.3, level: { trail: 8, alien: 8, end: 2 },
-    desc: '80s sci-fi: rising saw bass and noise whoosh, a square-wave arpeggio trail, a big detuned pad chord and a warbling alien blip',
+    name: 'Realistic launch', send: 0.25,
+    desc: 'NASA-style: igniter pops, a huge crackling roar that builds and then rolls away into the sky, smoke hiss, and a subtle warm pad that settles as the logo clears',
     cues: {
-      launch: k => {
-        k.thunk({ f: 90, f2: 40, dur: 0.5, g: 0.7 });
-        k.noise({ dur: 1.5, f: 200, f2: 5000, type: 'lowpass', q: 4, g: 0.5, a: 0.9 });
-        k.tone({ f: 55, f2: 110, glide: 1.4, dur: 1.4, wave: 'sawtooth', lp: 700, g: 0.35, a: 0.4 });
-      },
-      trail: k => {
-        const notes = [62, 66, 69, 73, 74, 78, 81, 85];
-        for (let i = 0; i < 20; i++) {
-          k.tone({ at: i * 0.12, f: mtof(notes[i % notes.length] + (i >= 8 ? 12 : 0) * (i % 2)), dur: 0.1, wave: 'square', lp: 3200, g: 0.12 + i * 0.004, a: 0.004 });
-        }
-        k.noise({ dur: 2.4, f: 7000, type: 'highpass', g: 0.05, a: 0.8 });
-      },
+      ignite: k => ignite(k, ROAR.A),
+      launch: k => launch(k, ROAR.A),
+      zip: k => zip(k, ROAR.A, 1),
       reveal: k => {
-        k.thunk({ f: 80, f2: 40, dur: 0.6, g: 0.8 });
-        k.noise({ dur: 0.4, f: 3000, q: 0.5, g: 0.2 });
-        k.pad({ freqs: [50, 57, 62, 66, 69].map(mtof), dur: 2.6, g: 0.55, a: 0.02, r: 1.6, lp: 600, lp2: 4000, q: 2, detune: 12 });
+        smoke(k, 1);
+        k.pad({ at: 0.4, freqs: [53, 60, 65, 69].map(mtof), dur: 2.6, g: 0.18, a: 2.2, r: 0.3, wave: 'triangle', lp: 700, lp2: 1200 });
       },
-      alien: k => {
-        k.tone({ f: 900, f2: 1500, glide: 0.25, dur: 0.3, wave: 'square', lp: 2500, g: 0.25, vib: 14, vibDepth: 120 });
-        k.tone({ at: 0.36, f: 1300, dur: 0.06, wave: 'square', lp: 2500, g: 0.22 });
-        k.tone({ at: 0.45, f: 1700, dur: 0.06, wave: 'square', lp: 2500, g: 0.22 });
+      clear: k => {
+        k.thunk({ f: 70, f2: 45, dur: 0.6, g: 0.45 });
+        k.pad({ freqs: [48, 55, 64, 67, 72].map(mtof), dur: 2.4, g: 0.4, a: 0.15, r: 1.9, wave: 'triangle', lp: 1400, lp2: 700, detune: 5 });
+        glint(k, [84, 88, 91, 96], { g: 0.07 });
       },
-      end: k => {
-        k.pad({ freqs: [38, 45].map(mtof), dur: 1.6, g: 0.3, a: 0.3, r: 1.0, lp: 400, lp2: 150, wave: 'sawtooth' });
-      },
+      end: () => {},
     },
   },
   B: {
-    name: 'Orchestral swell', send: 0.4, level: { alien: 6 },
-    desc: 'timpani roll and swelling strings under the launch, glockenspiel sparkles on the trail, a brass and cymbal hit on the reveal, a slide-whistle alien',
+    name: 'Cinematic', send: 0.35,
+    desc: 'the full launch roar, then an orchestral string swell through the smoke and a brass, timpani and cymbal hit as the logo clears, with glockenspiel on the glint',
     cues: {
+      ignite: k => ignite(k, ROAR.B),
       launch: k => {
-        for (let i = 0; i < 14; i++) k.thunk({ at: i * 0.09, f: 95, f2: 70, dur: 0.18, g: 0.15 + i * 0.04 });
-        k.noise({ dur: 1.3, f: 300, f2: 2500, type: 'lowpass', g: 0.3, a: 1.0 });
-        k.pad({ freqs: [45, 52].map(mtof), dur: 1.6, g: 0.25, a: 1.1, r: 0.4, lp: 900, vib: 5, vibDepth: 6 });
+        launch(k, ROAR.B);
+        for (let i = 0; i < 10; i++) k.thunk({ at: 0.3 + i * 0.1, f: 90, f2: 65, dur: 0.16, g: 0.08 + i * 0.025 });
       },
-      trail: k => {
-        const notes = [81, 84, 88, 86, 89, 93, 91, 96];
-        notes.forEach((m, i) => k.metal({ at: i * 0.3, f: mtof(m), ratios: [1, 4.0, 10.1], dur: 0.9, g: 0.2 }));
-        k.pad({ freqs: [57, 60, 64, 69].map(mtof), dur: 2.9, g: 0.3, a: 2.0, r: 0.6, lp: 1600, vib: 5, vibDepth: 8 });
-      },
+      zip: k => zip(k, ROAR.B, 0.9),
       reveal: k => {
-        k.thunk({ f: 75, f2: 50, dur: 0.8, g: 0.8 });
-        k.noise({ dur: 1.6, f: 6000, type: 'highpass', g: 0.2, a: 0.004 });
-        k.pad({ freqs: [46, 53, 58, 62, 65].map(mtof), dur: 2.4, g: 0.6, a: 0.04, r: 1.6, lp: 700, lp2: 2600, q: 1.2, detune: 6, vib: 5, vibDepth: 5 });
+        smoke(k, 0.8);
+        // Strings: A minor swell rising to the dominant, vibrato, slow bow.
+        k.pad({ at: 0.2, freqs: [45, 57, 60, 64].map(mtof), dur: 1.6, g: 0.3, a: 1.2, r: 0.35, wave: 'sawtooth', lp: 1200, lp2: 2200, vib: 5.2, vibDepth: 9, detune: 8 });
+        k.pad({ at: 1.5, freqs: [43, 55, 59, 62, 67].map(mtof), dur: 1.35, g: 0.38, a: 0.9, r: 0.15, wave: 'sawtooth', lp: 1500, lp2: 3000, vib: 5.5, vibDepth: 10, detune: 8 });
+        for (let i = 0; i < 12; i++) k.thunk({ at: 2.0 + i * 0.065, f: 95, f2: 70, dur: 0.12, g: 0.06 + i * 0.03 });
       },
-      alien: k => {
-        k.tone({ f: 600, f2: 1600, glide: 0.35, dur: 0.35, wave: 'sine', g: 0.35, vib: 7, vibDepth: 25 });
-        k.tone({ at: 0.4, f: 1600, f2: 500, glide: 0.3, dur: 0.3, wave: 'sine', g: 0.35, vib: 7, vibDepth: 25 });
-        k.metal({ at: 0.72, f: mtof(93), ratios: [1, 4.0], dur: 0.5, g: 0.18 });
+      clear: k => {
+        // Brass + timpani + cymbal on C major, strings sustain.
+        k.thunk({ f: 85, f2: 55, dur: 0.9, g: 0.85 });
+        k.thunk({ at: 0.02, f: 65, f2: 45, dur: 1.0, g: 0.5 });
+        k.noise({ dur: 2.0, f: 6500, type: 'highpass', g: 0.22, a: 0.004 });
+        k.pad({ freqs: [36, 48, 55, 60, 64, 67].map(mtof), dur: 2.3, g: 0.6, a: 0.04, r: 1.8, wave: 'sawtooth', lp: 600, lp2: 2600, q: 1.1, detune: 6, vib: 5, vibDepth: 5 });
+        k.pad({ freqs: [60, 64, 67, 72].map(mtof), dur: 2.3, g: 0.22, a: 0.3, r: 1.8, wave: 'sawtooth', lp: 2400, vib: 5.5, vibDepth: 9 });
+        glint(k, [84, 88, 91, 96, 100], { g: 0.1, ratios: [1, 4.0, 10.1] });
       },
-      end: k => {
-        k.pad({ freqs: [46, 53, 58].map(mtof), dur: 1.8, g: 0.3, a: 0.4, r: 1.2, lp: 900, lp2: 300, vib: 5, vibDepth: 5 });
-      },
+      end: () => {},
     },
   },
   C: {
-    name: 'Lo-fi playful', send: 0.2, level: { launch: 2, trail: 7, alien: 6, end: 5 },
-    desc: 'a wobbly slide-whistle launch, bouncy marimba plinks on the trail, a strummed toy chord reveal, and a "bleep-blorp" alien with a pop',
+    name: 'Retro synth', send: 0.3,
+    desc: 'an 80s synth launch: detuned saw engine that rises in pitch with a resonant filter sweep over filtered noise, then a big analog chord that blooms through the smoke and an arpeggio sparkle on the glint',
     cues: {
-      launch: k => {
-        k.noise({ dur: 0.9, f: 500, f2: 3000, q: 1.2, g: 0.4, a: 0.2, am: 18 });
-        k.tone({ at: 0.1, f: 300, f2: 1200, glide: 1.0, dur: 1.0, wave: 'sine', g: 0.35, a: 0.05, vib: 6, vibDepth: 15 });
-        k.thunk({ f: 120, f2: 60, dur: 0.2, g: 0.6 });
+      ignite: k => {
+        ignite(k, ROAR.C);
+        k.tone({ at: 0.05, f: 1200, f2: 300, glide: 0.3, dur: 0.3, wave: 'square', lp: 2500, g: 0.12 });
       },
-      trail: k => {
-        const notes = [72, 74, 76, 79, 81, 79, 84, 86, 88, 91];
-        notes.forEach((m, i) => {
-          const at = i * 0.24 + (i % 2) * 0.03;
-          k.tone({ at, f: mtof(m), dur: 0.22, wave: 'triangle', g: 0.3, a: 0.002, vib: 4, vibDepth: 3 });
-          k.metal({ at, f: mtof(m), ratios: [1, 3.9], dur: 0.15, g: 0.1 });
-        });
+      launch: k => launch(k, ROAR.C),
+      zip: k => {
+        zip(k, ROAR.C, 0.7);
+        k.tone({ f: 1800, f2: 200, glide: 0.6, dur: 0.6, wave: 'sawtooth', lp: 3000, g: 0.15, pan: 0.3 });
       },
       reveal: k => {
-        k.thunk({ f: 110, f2: 55, dur: 0.25, g: 0.7 });
-        [60, 64, 67, 72, 76].forEach((m, i) =>
-          k.pad({ at: i * 0.025, freqs: [mtof(m)], dur: 1.6, g: 0.3, a: 0.004, r: 1.5, wave: 'triangle', lp: 2500, lp2: 900, detune: 4, vib: 4.5, vibDepth: 10 }));
+        smoke(k, 0.7);
+        k.pad({ at: 0.3, freqs: [50, 57, 62, 65, 69].map(mtof), dur: 2.55, g: 0.4, a: 2.0, r: 0.2, wave: 'sawtooth', lp: 300, lp2: 2400, q: 4, detune: 14 });
       },
-      alien: k => {
-        k.tone({ f: 700, dur: 0.1, wave: 'square', lp: 1800, g: 0.25, vib: 30, vibDepth: 80 });
-        k.tone({ at: 0.14, f: 1100, dur: 0.1, wave: 'square', lp: 1800, g: 0.25, vib: 30, vibDepth: 80 });
-        k.tone({ at: 0.28, f: 900, f2: 250, glide: 0.35, dur: 0.38, wave: 'square', lp: 1500, g: 0.25, vib: 12, vibDepth: 40 });
+      clear: k => {
+        k.thunk({ f: 110, f2: 45, dur: 0.4, g: 0.7 });
+        k.noise({ dur: 0.25, f: 4000, q: 0.6, g: 0.2 });
+        k.pad({ freqs: [38, 50, 57, 61, 64, 69].map(mtof), dur: 2.3, g: 0.55, a: 0.02, r: 1.9, wave: 'sawtooth', lp: 3500, lp2: 600, q: 3, detune: 16 });
+        [74, 78, 81, 85, 86, 90, 93, 97].forEach((m, i) =>
+          k.tone({ at: 0.02 + i * 0.09, f: mtof(m), dur: 0.1, wave: 'square', lp: 4000, g: 0.08, pan: -0.8 + 0.23 * i }));
       },
-      end: k => {
-        k.click({ f: 1200, q: 1, g: 0.5, dur: 0.02 });
-        k.metal({ at: 0.05, f: mtof(84), ratios: [1, 2.76, 5.4], dur: 0.8, g: 0.2 });
-      },
+      end: () => {},
     },
   },
   D: {
-    name: 'Dark cinematic', send: 0.45, level: { trail: -1, alien: 5 },
-    desc: 'a sub boom and rising rumble, a cold beating shimmer over a low drone, a heavy "braam" on the reveal, an ominous alien croak, and a distant cell door to lead into the prison menu',
+    name: 'Dark and gritty', send: 0.4,
+    desc: 'a heavy, saturated roar with extra sub, a low ominous drone that hangs in the smoke, and a cold metallic hit on clear that rings out into the prison menu',
     cues: {
-      launch: k => {
-        k.thunk({ f: 60, f2: 28, dur: 1.2, g: 0.9 });
-        k.noise({ dur: 1.8, f: 80, f2: 1400, type: 'lowpass', q: 1, g: 0.55, a: 1.2 });
-        k.noise({ at: 0.6, dur: 1.2, f: 2500, f2: 5000, q: 6, g: 0.1, a: 0.8 });
-      },
-      trail: k => {
-        k.pad({ freqs: [33].map(mtof), dur: 2.9, g: 0.4, a: 0.6, r: 0.8, lp: 260, detune: 10 });
-        [88, 89, 95].forEach((m, i) => k.tone({ at: i * 0.5, f: mtof(m), dur: 2.4 - i * 0.5, wave: 'sine', g: 0.07, a: 0.8, vib: 0.7 + i * 0.3, vibDepth: 6 }));
-        k.noise({ dur: 2.6, f: 6500, type: 'highpass', g: 0.04, a: 1.2 });
-      },
+      ignite: k => ignite(k, ROAR.D),
+      launch: k => launch(k, ROAR.D),
+      zip: k => zip(k, ROAR.D, 1.2),
       reveal: k => {
-        k.thunk({ f: 55, f2: 30, dur: 1.2, g: 0.9 });
-        k.noise({ dur: 0.5, f: 400, type: 'lowpass', g: 0.5 });
-        k.pad({ freqs: [26, 38, 45, 50].map(mtof), dur: 2.6, g: 0.75, a: 0.03, r: 1.8, lp: 200, lp2: 1100, q: 3, detune: 14 });
+        smoke(k, 0.9);
+        k.pad({ at: 0.2, freqs: [26, 33, 38].map(mtof), dur: 2.7, g: 0.5, a: 1.8, r: 0.2, wave: 'sawtooth', lp: 160, lp2: 520, q: 2, detune: 12 });
+        [86, 87].forEach((m, i) => k.tone({ at: 0.8 + i * 0.4, f: mtof(m), dur: 1.8, wave: 'sine', g: 0.035, a: 1.0, vib: 0.6 + i * 0.3, vibDepth: 5 }));
+        k.noise({ at: 2.2, dur: 0.6, f: 300, f2: 2500, type: 'bandpass', q: 1, g: 0.18, a: 0.55 });
       },
-      alien: k => {
-        k.tone({ f: 260, f2: 130, glide: 0.45, dur: 0.45, wave: 'square', lp: 900, g: 0.3, vib: 9, vibDepth: 30 });
-        k.tone({ at: 0.55, f: 1400, f2: 1900, glide: 0.08, dur: 0.08, wave: 'sine', g: 0.2 });
+      clear: k => {
+        k.thunk({ f: 60, f2: 32, dur: 1.0, g: 0.9 });
+        k.noise({ dur: 0.12, f: 1500, type: 'lowpass', g: 0.5 });
+        k.metal({ f: 140, ratios: [1, 2.76, 5.4, 8.93, 13.3], dur: 2.2, g: 0.45, send: 0.55 });
+        k.metal({ at: 0.01, f: 410, ratios: [1, 2.32, 4.25], dur: 1.2, g: 0.15 });
+        k.pad({ freqs: [26, 38].map(mtof), dur: 2.3, g: 0.35, a: 0.05, r: 2.0, wave: 'sawtooth', lp: 400, lp2: 140, detune: 10 });
+        glint(k, [88, 91, 95, 98], { g: 0.06, ratios: [1, 2.76, 5.4], dur: 0.5 });
       },
-      end: k => {
-        k.thunk({ at: 0.3, f: 90, f2: 45, dur: 0.3, g: 0.5 });
-        k.metal({ at: 0.3, f: 170, ratios: [1, 2.76, 5.4, 8.93], dur: 1.3, g: 0.35 });
-        k.noise({ at: 0.3, dur: 0.1, f: 1200, type: 'lowpass', g: 0.3 });
-      },
+      end: () => {},
     },
   },
 };
@@ -992,17 +1142,17 @@ export const INTRO_STINGERS: Record<SfxVariant, IntroStinger> = {
  */
 // @@INTRO_TRIMS_START
 export const INTRO_TRIMS: Record<string, number> = {
-  A: 0.3906,
-  B: 0.3194,
-  C: 0.3669,
-  D: 0.2596,
+  A: 0.2889,
+  B: 0.2927,
+  C: 0.2544,
+  D: 0.1726,
 };
 // @@INTRO_TRIMS_END
 
 /** The intro may be louder than UI sounds. */
 export const INTRO_PEAK_DB = -6;
 
-/** Play one intro cue now (or at `when`), with the hall reverb. */
+/** Play one intro cue now (or at `when`), with the hall reverb, into `dest`. */
 export function renderIntroCue(
   ctx: BaseAudioContext, dest: AudioNode, cue: IntroCue, variant: SfxVariant,
   when = ctx.currentTime, seed = (Math.random() * 2 ** 31) | 0,
@@ -1023,7 +1173,7 @@ export function renderIntroCue(
   st.cues[cue](makeKit(ctx, trim, conv, when, seed, st.send));
 }
 
-/** Schedule the whole stinger on INTRO_TIMELINE (for previews and offline renders). */
+/** Schedule the whole stinger on INTRO_TIMELINE, t = 0 at `when` (previews and offline renders). */
 export function renderIntro(
   ctx: BaseAudioContext, dest: AudioNode, variant: SfxVariant, when = ctx.currentTime, seed = 7,
 ): void {

@@ -27,6 +27,17 @@ const out = await build({
 });
 const js = out.outputFiles[0].text.trim();
 
+// The intro sound is keyed to the animation's cue sheet: both timelines must agree.
+const recipes = new Function(`${js}; return GreywaterSfx;`)();
+const introSrc = readFileSync(resolve(root, 'src/ui/intro.ts'), 'utf8');
+const block = introSrc.slice(introSrc.indexOf('export const INTRO_TIMELINE:'), introSrc.indexOf('];', introSrc.indexOf('export const INTRO_TIMELINE:')));
+const anim = Object.fromEntries([...block.matchAll(/cue: '(\w+)', t: ([\d.]+)/g)].map(m => [m[1], +m[2]]));
+const mismatch = Object.keys({ ...anim, ...recipes.INTRO_TIMELINE }).filter(k => anim[k] !== recipes.INTRO_TIMELINE[k]);
+if (!Object.keys(anim).length || mismatch.length) {
+  console.error('INTRO_TIMELINE mismatch between src/ui/intro.ts and src/core/sfxRecipes.ts:', mismatch.map(k => `${k} ${anim[k]} vs ${recipes.INTRO_TIMELINE[k]}`).join(', '));
+  process.exit(1);
+}
+
 const html = readFileSync(labPath, 'utf8');
 const a = html.indexOf(START);
 const b = html.indexOf(END);

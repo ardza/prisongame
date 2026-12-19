@@ -75,19 +75,11 @@
   .intro h2 { margin: 0 0 4px; color: var(--amber); font-size: 20px; }
   .intro .sub2 { color: var(--dim); margin-bottom: 10px; font-size: 13px; }
   .introWrap { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
-  .sky { position: relative; height: 200px; border: 1px solid var(--line); overflow: hidden;
-    background: radial-gradient(ellipse at 50% 120%, #1a1f3a 0%, #05060c 70%); }
-  .sky .stars { position: absolute; inset: 0; background-image:
-    radial-gradient(1px 1px at 20px 30px, #fff9, transparent), radial-gradient(1px 1px at 90px 120px, #fff7, transparent),
-    radial-gradient(1px 1px at 160px 50px, #fffa, transparent), radial-gradient(1px 1px at 230px 160px, #fff6, transparent),
-    radial-gradient(1.5px 1.5px at 270px 80px, #fffc, transparent), radial-gradient(1px 1px at 60px 170px, #fff8, transparent),
-    radial-gradient(1px 1px at 130px 15px, #fff8, transparent), radial-gradient(1px 1px at 200px 105px, #fff5, transparent); }
-  .sky .word { position: absolute; left: 0; right: 0; text-align: center; font-family: var(--head); letter-spacing: .3em; opacity: 0; transition: opacity .6s; }
-  .sky .ardza { top: 62px; font-size: 40px; color: #ffd27a; text-shadow: 0 0 12px #ff9a3a88; }
-  .sky .studios { top: 112px; font-size: 16px; color: #cfd6ff; letter-spacing: .6em; }
-  .sky .cue { position: absolute; left: 8px; bottom: 6px; font: 11px ui-monospace, monospace; color: var(--dim); }
-  .sky .alien { position: absolute; right: 18px; bottom: 26px; font: 11px ui-monospace, monospace; color: #8f8; opacity: 0; transition: opacity .2s; }
-  .sky .on { opacity: 1; }
+  .sky { position: relative; height: 200px; border: 1px solid var(--line); overflow: hidden; background: #000; }
+  .sky canvas { width: 100%; height: 100%; display: block; }
+  .sky .cue { position: absolute; left: 8px; bottom: 6px; font: 11px ui-monospace, monospace; color: #9aa3ad; text-shadow: 0 0 3px #000; }
+  .skyCtl { margin-top: 8px; display: flex; gap: 6px; align-items: center; }
+  .skyCtl .lbl { font-size: 11px; }
   .stinger { display: grid; grid-template-columns: 120px 1fr 22px; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid #ffffff10; }
   .stinger.picked .full { border-color: var(--amber); color: var(--amber); }
   .stinger .full { font-family: var(--head); font-weight: 700; padding: 8px 6px; }
@@ -159,11 +151,12 @@
 
   <section class="panel intro" id="intro">
     <h2>Ardza Studios · launch intro stinger</h2>
-    <div class="sub2">7 to 9 seconds before the main menu: a rocket launches on a night starfield, its exhaust writes ARDZA, STUDIOS fades in, and a small alien gag closes it. Cues: launch, trail, reveal, alien, end. This one is allowed to be bold and musical.</div>
+    <div class="sub2">7.9 seconds before the main menu. A retro rocket ignites on a little moon (0.25 s), lifts off (0.9 s), leaves the top of the frame (2.3 s); the smoke thins and the ARDZA STUDIOS logo shows through it (2.7 s), is fully clear with a glint at 5.5 s, then fades to black and the menu at 7.9 s. Every option has to sell the launch first. The preview is a sketch of the real animation, kept in step with the audio clock.</div>
     <div class="introWrap">
-      <div class="sky" id="sky"><div class="stars"></div>
-        <div class="word ardza" id="skyArdza">ARDZA</div><div class="word studios" id="skyStudios">STUDIOS</div>
-        <div class="alien" id="skyAlien">( o_o ) blip?</div><div class="cue" id="skyCue">press a stinger</div></div>
+      <div>
+        <div class="sky" id="sky"><canvas id="skyCv" width="600" height="400"></canvas><div class="cue" id="skyCue">press a stinger</div></div>
+        <div class="skyCtl"><button id="skipIntro">Skip (tests the 120 ms fade)</button><span class="lbl" id="skyT"></span></div>
+      </div>
       <div id="stingers"></div>
     </div>
   </section>
@@ -203,6 +196,7 @@ var GreywaterSfx = (() => {
     FAMILIES: () => FAMILIES,
     INTRO_CUES: () => INTRO_CUES,
     INTRO_CUE_LABELS: () => INTRO_CUE_LABELS,
+    INTRO_GLINT: () => INTRO_GLINT,
     INTRO_LENGTH: () => INTRO_LENGTH,
     INTRO_PEAK_DB: () => INTRO_PEAK_DB,
     INTRO_STINGERS: () => INTRO_STINGERS,
@@ -296,7 +290,35 @@ var GreywaterSfx = (() => {
       const norm = 1 / Math.sqrt(e);
       for (let i = 0; i < hlen; i++) d[i] *= norm;
     }
-    s = { noise, room, hall };
+    const L3 = sr * 3;
+    const long = ctx.createBuffer(1, L3, sr);
+    const brown = ctx.createBuffer(1, L3, sr);
+    const crackle = ctx.createBuffer(1, L3, sr);
+    {
+      const wd = long.getChannelData(0), bd = brown.getChannelData(0), cd = crackle.getChannelData(0);
+      let b = 0, bpk = 0, cpk = 0, burst = 0;
+      for (let i = 0; i < L3; i++) {
+        const w = rnd() * 2 - 1;
+        wd[i] = w;
+        b = (b + 0.02 * w) * 0.995;
+        bd[i] = b;
+        bpk = Math.max(bpk, Math.abs(b));
+        if (rnd() < 35e-4) burst = (rnd() < 0.5 ? -1 : 1) * Math.pow(rnd(), 2.5);
+        cd[i] = burst * (0.6 + 0.4 * w);
+        burst *= 0.82;
+      }
+      for (let i = 0; i < L3; i++) cpk = Math.max(cpk, Math.abs(cd[i]));
+      for (let i = 0; i < L3; i++) {
+        bd[i] /= bpk;
+        cd[i] /= cpk;
+      }
+      const F = 256;
+      for (const d of [wd, bd, cd]) for (let i = 0; i < F; i++) {
+        d[i] *= i / F;
+        d[L3 - 1 - i] *= i / F;
+      }
+    }
+    s = { noise, room, hall, long, brown, crackle };
     sharedCache.set(ctx, s);
     return s;
   }
@@ -322,7 +344,13 @@ var GreywaterSfx = (() => {
   function makeKit(ctx, dry, wet, t0, seed, defSend) {
     const rnd = mulberry32(seed);
     const { noise } = shared(ctx);
-    const route = (node, send) => {
+    const route = (node, send, pan) => {
+      if (pan) {
+        const p = ctx.createStereoPanner();
+        p.pan.value = Math.max(-1, Math.min(1, pan));
+        node.connect(p);
+        node = p;
+      }
       node.connect(dry);
       const s = send ?? defSend;
       if (s > 0) {
@@ -366,7 +394,7 @@ var GreywaterSfx = (() => {
           last = amG;
         }
         last.connect(g);
-        route(g, o.send);
+        route(g, o.send, o.pan);
         const maxOff = Math.max(0, 1 - o.dur - 0.05);
         src.start(t, rnd() * maxOff);
         src.stop(end);
@@ -397,7 +425,7 @@ var GreywaterSfx = (() => {
           osc.connect(f);
           f.connect(g);
         } else osc.connect(g);
-        route(g, o.send);
+        route(g, o.send, o.pan);
         osc.start(t);
         osc.stop(end);
       },
@@ -418,7 +446,7 @@ var GreywaterSfx = (() => {
           osc.start(t);
           osc.stop(end);
         });
-        route(bus, o.send);
+        route(bus, o.send, o.pan);
       },
       thunk(o) {
         const t = t0 + (o.at ?? 0);
@@ -428,7 +456,7 @@ var GreywaterSfx = (() => {
         const g = ctx.createGain();
         const end = env(g.gain, t, o.g, 2e-3, o.dur);
         osc.connect(g);
-        route(g, o.send);
+        route(g, o.send, o.pan);
         osc.start(t);
         osc.stop(end);
       },
@@ -467,10 +495,49 @@ var GreywaterSfx = (() => {
           osc.start(t);
           osc.stop(end);
         }
-        route(g, o.send);
+        route(g, o.send, o.pan);
+      },
+      layer(o) {
+        const t = t0 + (o.at ?? 0);
+        const sh = shared(ctx);
+        const src = ctx.createBufferSource();
+        src.buffer = o.src === "brown" ? sh.brown : o.src === "crackle" ? sh.crackle : sh.long;
+        src.loop = true;
+        if (o.rate) {
+          src.playbackRate.setValueAtTime(o.rate[0][1], t + o.rate[0][0]);
+          for (const [tt, v] of o.rate.slice(1)) src.playbackRate.linearRampToValueAtTime(v, t + tt);
+        }
+        const f = ctx.createBiquadFilter();
+        f.type = o.type ?? "lowpass";
+        f.Q.value = o.q ?? 0.7;
+        f.frequency.setValueAtTime(o.f[0][1], t + o.f[0][0]);
+        for (const [tt, v] of o.f.slice(1)) f.frequency.exponentialRampToValueAtTime(v, t + tt);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0, t);
+        for (const [tt, v] of o.g) g.gain.linearRampToValueAtTime(v, t + Math.max(tt, 1e-3));
+        const end = t + o.g[o.g.length - 1][0];
+        g.gain.setValueAtTime(0, end + 1e-3);
+        src.connect(f);
+        f.connect(g);
+        let out = g;
+        if (o.drive) {
+          const ws = ctx.createWaveShaper();
+          const n = 1024, curve = new Float32Array(n), k = o.drive, norm = Math.tanh(k);
+          for (let i = 0; i < n; i++) {
+            const x = i / (n - 1) * 2 - 1;
+            curve[i] = Math.tanh(k * x) / norm;
+          }
+          ws.curve = curve;
+          ws.oversample = "2x";
+          g.connect(ws);
+          out = ws;
+        }
+        route(out, o.send, o.pan);
+        src.start(t, rnd() * 2.9);
+        src.stop(end + 0.02);
       },
       click(o) {
-        kit.noise({ at: o.at, dur: o.dur ?? 7e-3, f: o.f, q: o.q ?? 2, g: o.g, a: 8e-4, send: o.send });
+        kit.noise({ at: o.at, dur: o.dur ?? 7e-3, f: o.f, q: o.q ?? 2, g: o.g, a: 8e-4, send: o.send, pan: o.pan });
       }
     };
     return kit;
@@ -931,160 +998,192 @@ var GreywaterSfx = (() => {
       }, (when - ctx.currentTime + MAX_DURATION) * 1e3 + 200);
     }
   }
-  var INTRO_CUES = ["launch", "trail", "reveal", "alien", "end"];
+  var INTRO_CUES = ["ignite", "launch", "zip", "reveal", "clear", "end"];
   var INTRO_TIMELINE = {
-    launch: 0,
-    trail: 1.3,
-    reveal: 4.2,
-    alien: 6,
-    end: 7.3
+    ignite: 0.25,
+    launch: 0.9,
+    zip: 2.3,
+    reveal: 2.7,
+    clear: 5.5,
+    end: 7.9
   };
-  var INTRO_LENGTH = 10;
+  var INTRO_GLINT = [5.5, 6.25];
+  var INTRO_LENGTH = 8.4;
   var INTRO_CUE_LABELS = {
-    launch: "Launch (rocket ignition)",
-    trail: "Trail (exhaust writes ARDZA)",
-    reveal: "Reveal (STUDIOS fades in)",
-    alien: "Alien gag",
-    end: "End (out to menu)"
+    ignite: "Ignite",
+    launch: "Lift-off roar",
+    zip: "Zip out + thunder",
+    reveal: "Smoke / reveal",
+    clear: "Clear + glint",
+    end: "End"
   };
+  var ROAR = {
+    A: { g: 1, sub: 0.9, crackle: 0.55, drive: 1.6, bright: 5200 },
+    B: { g: 0.95, sub: 0.9, crackle: 0.45, drive: 1.4, bright: 4600 },
+    C: { g: 0.85, sub: 0.7, crackle: 0.2, drive: 2.2, bright: 3800, synth: true },
+    D: { g: 1.05, sub: 1.2, crackle: 0.5, drive: 3, bright: 3400 }
+  };
+  function ignite(k, st) {
+    [0, 0.06, 0.13, 0.19, 0.3].forEach((at, i) => {
+      k.click({ at: at + k.r(0, 0.02), f: k.r(900, 2600), q: 0.8, g: 0.5 + i * 0.08, dur: 0.012, pan: k.r(-0.4, 0.4) });
+      k.thunk({ at, f: k.r(160, 240), f2: 70, dur: 0.07, g: 0.35 + i * 0.08 });
+    });
+    k.layer({ src: "crackle", type: "bandpass", q: 0.6, f: [[0, 2500], [0.6, 1800]], g: [[0, 0], [0.08, 0.5], [0.5, 0.7], [0.9, 0]], pan: -0.3 });
+    k.layer({ src: "crackle", type: "bandpass", q: 0.6, f: [[0, 2200], [0.6, 1600]], g: [[0, 0], [0.1, 0.45], [0.5, 0.65], [0.9, 0]], pan: 0.3 });
+    k.layer({ src: "white", type: "lowpass", q: 1, f: [[0, 300], [0.35, 1800], [0.9, 1200]], g: [[0, 0], [0.25, 0.3], [0.6, 0.35], [0.95, 0]], drive: st.drive });
+    k.layer({ src: "brown", type: "lowpass", f: [[0, 120], [0.8, 200]], g: [[0, 0], [0.3, 0.35 * st.sub], [0.65, 0.5 * st.sub], [1, 0]] });
+    k.thunk({ at: 0.32, f: 70, f2: 35, dur: 0.6, g: 0.5 * st.sub });
+    if (st.synth) k.pad({ freqs: [33, 33.4], dur: 0.95, g: 0.35, a: 0.4, r: 0.3, wave: "sawtooth", lp: 200, lp2: 500 });
+  }
+  function launch(k, st) {
+    const G = st.g;
+    const env2 = [[0, 0], [0.15, 0.3 * G], [0.7, 0.6 * G], [1.2, 0.95 * G], [1.4, 1 * G], [1.8, 0.55 * G], [2.8, 0.2 * G], [4, 0.05 * G], [4.4, 0]];
+    const lpCurve = [[0, 1800], [0.9, st.bright], [1.4, st.bright * 0.8], [2, 900], [3, 400], [4.4, 180]];
+    const rate = [[0, 1], [1.4, 1], [3.5, 0.7]];
+    k.layer({ src: "white", type: "lowpass", q: 0.8, f: lpCurve, g: env2.map(([t, v]) => [t, v * 0.55]), rate, drive: st.drive, pan: -0.45 });
+    k.layer({ src: "white", type: "lowpass", q: 0.8, f: lpCurve, g: env2.map(([t, v]) => [t, v * 0.55]), rate, drive: st.drive, pan: 0.45 });
+    k.layer({ src: "brown", type: "lowpass", q: 1.2, f: [[0, 400], [1.4, 700], [2.6, 250], [4.4, 120]], g: env2.map(([t, v]) => [t, v * 0.9]), rate, drive: st.drive * 0.8 });
+    k.layer({ src: "brown", type: "lowpass", q: 0.7, f: [[0, 90], [3.6, 60]], g: [[0, 0], [0.3, 0.45 * st.sub], [1.4, 0.95 * st.sub], [2.2, 0.45 * st.sub], [3.6, 0]] });
+    k.pad({ freqs: [34], dur: 2.8, g: 0.35 * st.sub, a: 0.4, r: 1.4, wave: "sine" });
+    if (st.crackle > 0) {
+      for (const pan of [-0.5, 0.5]) {
+        k.layer({ src: "crackle", type: "highpass", q: 0.5, f: [[0, 700], [1.4, 900], [2.2, 300]], g: [[0, 0], [0.3, 0.35 * st.crackle], [1.3, 0.9 * st.crackle], [2, 0.2 * st.crackle], [2.6, 0]], rate, pan });
+      }
+    }
+    if (st.synth) {
+      k.pad({ freqs: [41.2, 41.7, 82.4], dur: 3.4, g: 0.5, a: 0.3, r: 1.8, wave: "sawtooth", lp: 300, lp2: 2200, q: 6, detune: 18 });
+      k.tone({ f: 110, f2: 330, glide: 1.4, dur: 2.2, wave: "sawtooth", lp: 1400, g: 0.25, a: 0.3 });
+      k.tone({ f: 111, f2: 333, glide: 1.4, dur: 2.2, wave: "square", lp: 1100, g: 0.15, a: 0.3 });
+    }
+  }
+  function zip(k, st, thunder = 1) {
+    k.layer({ src: "white", type: "bandpass", q: 1.5, f: [[0, 3500], [0.5, 700]], g: [[0, 0], [0.08, 0.35], [0.6, 0]], pan: 0.2 });
+    k.layer({ src: "brown", type: "lowpass", q: 0.9, f: [[0, 260], [1.5, 140], [3.2, 70]], g: [[0, 0], [0.5, 0.5 * thunder], [1.2, 0.35 * thunder], [1.8, 0.3 * thunder], [2.7, 0]], drive: st.drive * 0.6 });
+    [0.6, 1.3, 1.9].forEach((at, i) => k.noise({ at, dur: 0.8, f: 160 - i * 25, type: "lowpass", q: 1, g: 0.35 * thunder / (i + 1), a: 0.25, pan: i % 2 ? 0.4 : -0.4 }));
+  }
+  function smoke(k, g = 1) {
+    k.layer({ src: "white", type: "bandpass", q: 0.7, f: [[0, 900], [2, 1400], [4.5, 2200]], g: [[0, 0], [0.8, 0.22 * g], [2.8, 0.18 * g], [4.5, 0]], pan: -0.3 });
+    k.layer({ src: "white", type: "bandpass", q: 0.7, f: [[0, 1100], [2, 1700], [4.5, 2600]], g: [[0, 0], [1, 0.2 * g], [2.8, 0.16 * g], [4.5, 0]], pan: 0.3 });
+  }
+  function glint(k, notes, o = {}) {
+    notes.forEach((m, i) => {
+      const u = i / Math.max(1, notes.length - 1);
+      k.metal({ at: 0.02 + u * 0.7, f: mtof(m), ratios: o.ratios ?? [1, 4], dur: o.dur ?? 0.7, g: (o.g ?? 0.12) * (1 - u * 0.3), pan: -0.8 + 1.6 * u });
+    });
+    k.noise({ at: 0.05, dur: 0.6, f: 7e3, f2: 11e3, type: "bandpass", q: 1.5, g: 0.05, a: 0.25 });
+  }
   var mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
   var INTRO_STINGERS = {
     A: {
-      name: "Retro synth",
-      send: 0.3,
-      level: { trail: 8, alien: 8, end: 2 },
-      desc: "80s sci-fi: rising saw bass and noise whoosh, a square-wave arpeggio trail, a big detuned pad chord and a warbling alien blip",
+      name: "Realistic launch",
+      send: 0.25,
+      desc: "NASA-style: igniter pops, a huge crackling roar that builds and then rolls away into the sky, smoke hiss, and a subtle warm pad that settles as the logo clears",
       cues: {
-        launch: (k) => {
-          k.thunk({ f: 90, f2: 40, dur: 0.5, g: 0.7 });
-          k.noise({ dur: 1.5, f: 200, f2: 5e3, type: "lowpass", q: 4, g: 0.5, a: 0.9 });
-          k.tone({ f: 55, f2: 110, glide: 1.4, dur: 1.4, wave: "sawtooth", lp: 700, g: 0.35, a: 0.4 });
-        },
-        trail: (k) => {
-          const notes = [62, 66, 69, 73, 74, 78, 81, 85];
-          for (let i = 0; i < 20; i++) {
-            k.tone({ at: i * 0.12, f: mtof(notes[i % notes.length] + (i >= 8 ? 12 : 0) * (i % 2)), dur: 0.1, wave: "square", lp: 3200, g: 0.12 + i * 4e-3, a: 4e-3 });
-          }
-          k.noise({ dur: 2.4, f: 7e3, type: "highpass", g: 0.05, a: 0.8 });
-        },
+        ignite: (k) => ignite(k, ROAR.A),
+        launch: (k) => launch(k, ROAR.A),
+        zip: (k) => zip(k, ROAR.A, 1),
         reveal: (k) => {
-          k.thunk({ f: 80, f2: 40, dur: 0.6, g: 0.8 });
-          k.noise({ dur: 0.4, f: 3e3, q: 0.5, g: 0.2 });
-          k.pad({ freqs: [50, 57, 62, 66, 69].map(mtof), dur: 2.6, g: 0.55, a: 0.02, r: 1.6, lp: 600, lp2: 4e3, q: 2, detune: 12 });
+          smoke(k, 1);
+          k.pad({ at: 0.4, freqs: [53, 60, 65, 69].map(mtof), dur: 2.6, g: 0.18, a: 2.2, r: 0.3, wave: "triangle", lp: 700, lp2: 1200 });
         },
-        alien: (k) => {
-          k.tone({ f: 900, f2: 1500, glide: 0.25, dur: 0.3, wave: "square", lp: 2500, g: 0.25, vib: 14, vibDepth: 120 });
-          k.tone({ at: 0.36, f: 1300, dur: 0.06, wave: "square", lp: 2500, g: 0.22 });
-          k.tone({ at: 0.45, f: 1700, dur: 0.06, wave: "square", lp: 2500, g: 0.22 });
+        clear: (k) => {
+          k.thunk({ f: 70, f2: 45, dur: 0.6, g: 0.45 });
+          k.pad({ freqs: [48, 55, 64, 67, 72].map(mtof), dur: 2.4, g: 0.4, a: 0.15, r: 1.9, wave: "triangle", lp: 1400, lp2: 700, detune: 5 });
+          glint(k, [84, 88, 91, 96], { g: 0.07 });
         },
-        end: (k) => {
-          k.pad({ freqs: [38, 45].map(mtof), dur: 1.6, g: 0.3, a: 0.3, r: 1, lp: 400, lp2: 150, wave: "sawtooth" });
+        end: () => {
         }
       }
     },
     B: {
-      name: "Orchestral swell",
-      send: 0.4,
-      level: { alien: 6 },
-      desc: "timpani roll and swelling strings under the launch, glockenspiel sparkles on the trail, a brass and cymbal hit on the reveal, a slide-whistle alien",
+      name: "Cinematic",
+      send: 0.35,
+      desc: "the full launch roar, then an orchestral string swell through the smoke and a brass, timpani and cymbal hit as the logo clears, with glockenspiel on the glint",
       cues: {
+        ignite: (k) => ignite(k, ROAR.B),
         launch: (k) => {
-          for (let i = 0; i < 14; i++) k.thunk({ at: i * 0.09, f: 95, f2: 70, dur: 0.18, g: 0.15 + i * 0.04 });
-          k.noise({ dur: 1.3, f: 300, f2: 2500, type: "lowpass", g: 0.3, a: 1 });
-          k.pad({ freqs: [45, 52].map(mtof), dur: 1.6, g: 0.25, a: 1.1, r: 0.4, lp: 900, vib: 5, vibDepth: 6 });
+          launch(k, ROAR.B);
+          for (let i = 0; i < 10; i++) k.thunk({ at: 0.3 + i * 0.1, f: 90, f2: 65, dur: 0.16, g: 0.08 + i * 0.025 });
         },
-        trail: (k) => {
-          const notes = [81, 84, 88, 86, 89, 93, 91, 96];
-          notes.forEach((m, i) => k.metal({ at: i * 0.3, f: mtof(m), ratios: [1, 4, 10.1], dur: 0.9, g: 0.2 }));
-          k.pad({ freqs: [57, 60, 64, 69].map(mtof), dur: 2.9, g: 0.3, a: 2, r: 0.6, lp: 1600, vib: 5, vibDepth: 8 });
-        },
+        zip: (k) => zip(k, ROAR.B, 0.9),
         reveal: (k) => {
-          k.thunk({ f: 75, f2: 50, dur: 0.8, g: 0.8 });
-          k.noise({ dur: 1.6, f: 6e3, type: "highpass", g: 0.2, a: 4e-3 });
-          k.pad({ freqs: [46, 53, 58, 62, 65].map(mtof), dur: 2.4, g: 0.6, a: 0.04, r: 1.6, lp: 700, lp2: 2600, q: 1.2, detune: 6, vib: 5, vibDepth: 5 });
+          smoke(k, 0.8);
+          k.pad({ at: 0.2, freqs: [45, 57, 60, 64].map(mtof), dur: 1.6, g: 0.3, a: 1.2, r: 0.35, wave: "sawtooth", lp: 1200, lp2: 2200, vib: 5.2, vibDepth: 9, detune: 8 });
+          k.pad({ at: 1.5, freqs: [43, 55, 59, 62, 67].map(mtof), dur: 1.35, g: 0.38, a: 0.9, r: 0.15, wave: "sawtooth", lp: 1500, lp2: 3e3, vib: 5.5, vibDepth: 10, detune: 8 });
+          for (let i = 0; i < 12; i++) k.thunk({ at: 2 + i * 0.065, f: 95, f2: 70, dur: 0.12, g: 0.06 + i * 0.03 });
         },
-        alien: (k) => {
-          k.tone({ f: 600, f2: 1600, glide: 0.35, dur: 0.35, wave: "sine", g: 0.35, vib: 7, vibDepth: 25 });
-          k.tone({ at: 0.4, f: 1600, f2: 500, glide: 0.3, dur: 0.3, wave: "sine", g: 0.35, vib: 7, vibDepth: 25 });
-          k.metal({ at: 0.72, f: mtof(93), ratios: [1, 4], dur: 0.5, g: 0.18 });
+        clear: (k) => {
+          k.thunk({ f: 85, f2: 55, dur: 0.9, g: 0.85 });
+          k.thunk({ at: 0.02, f: 65, f2: 45, dur: 1, g: 0.5 });
+          k.noise({ dur: 2, f: 6500, type: "highpass", g: 0.22, a: 4e-3 });
+          k.pad({ freqs: [36, 48, 55, 60, 64, 67].map(mtof), dur: 2.3, g: 0.6, a: 0.04, r: 1.8, wave: "sawtooth", lp: 600, lp2: 2600, q: 1.1, detune: 6, vib: 5, vibDepth: 5 });
+          k.pad({ freqs: [60, 64, 67, 72].map(mtof), dur: 2.3, g: 0.22, a: 0.3, r: 1.8, wave: "sawtooth", lp: 2400, vib: 5.5, vibDepth: 9 });
+          glint(k, [84, 88, 91, 96, 100], { g: 0.1, ratios: [1, 4, 10.1] });
         },
-        end: (k) => {
-          k.pad({ freqs: [46, 53, 58].map(mtof), dur: 1.8, g: 0.3, a: 0.4, r: 1.2, lp: 900, lp2: 300, vib: 5, vibDepth: 5 });
+        end: () => {
         }
       }
     },
     C: {
-      name: "Lo-fi playful",
-      send: 0.2,
-      level: { launch: 2, trail: 7, alien: 6, end: 5 },
-      desc: 'a wobbly slide-whistle launch, bouncy marimba plinks on the trail, a strummed toy chord reveal, and a "bleep-blorp" alien with a pop',
+      name: "Retro synth",
+      send: 0.3,
+      desc: "an 80s synth launch: detuned saw engine that rises in pitch with a resonant filter sweep over filtered noise, then a big analog chord that blooms through the smoke and an arpeggio sparkle on the glint",
       cues: {
-        launch: (k) => {
-          k.noise({ dur: 0.9, f: 500, f2: 3e3, q: 1.2, g: 0.4, a: 0.2, am: 18 });
-          k.tone({ at: 0.1, f: 300, f2: 1200, glide: 1, dur: 1, wave: "sine", g: 0.35, a: 0.05, vib: 6, vibDepth: 15 });
-          k.thunk({ f: 120, f2: 60, dur: 0.2, g: 0.6 });
+        ignite: (k) => {
+          ignite(k, ROAR.C);
+          k.tone({ at: 0.05, f: 1200, f2: 300, glide: 0.3, dur: 0.3, wave: "square", lp: 2500, g: 0.12 });
         },
-        trail: (k) => {
-          const notes = [72, 74, 76, 79, 81, 79, 84, 86, 88, 91];
-          notes.forEach((m, i) => {
-            const at = i * 0.24 + i % 2 * 0.03;
-            k.tone({ at, f: mtof(m), dur: 0.22, wave: "triangle", g: 0.3, a: 2e-3, vib: 4, vibDepth: 3 });
-            k.metal({ at, f: mtof(m), ratios: [1, 3.9], dur: 0.15, g: 0.1 });
-          });
+        launch: (k) => launch(k, ROAR.C),
+        zip: (k) => {
+          zip(k, ROAR.C, 0.7);
+          k.tone({ f: 1800, f2: 200, glide: 0.6, dur: 0.6, wave: "sawtooth", lp: 3e3, g: 0.15, pan: 0.3 });
         },
         reveal: (k) => {
-          k.thunk({ f: 110, f2: 55, dur: 0.25, g: 0.7 });
-          [60, 64, 67, 72, 76].forEach((m, i) => k.pad({ at: i * 0.025, freqs: [mtof(m)], dur: 1.6, g: 0.3, a: 4e-3, r: 1.5, wave: "triangle", lp: 2500, lp2: 900, detune: 4, vib: 4.5, vibDepth: 10 }));
+          smoke(k, 0.7);
+          k.pad({ at: 0.3, freqs: [50, 57, 62, 65, 69].map(mtof), dur: 2.55, g: 0.4, a: 2, r: 0.2, wave: "sawtooth", lp: 300, lp2: 2400, q: 4, detune: 14 });
         },
-        alien: (k) => {
-          k.tone({ f: 700, dur: 0.1, wave: "square", lp: 1800, g: 0.25, vib: 30, vibDepth: 80 });
-          k.tone({ at: 0.14, f: 1100, dur: 0.1, wave: "square", lp: 1800, g: 0.25, vib: 30, vibDepth: 80 });
-          k.tone({ at: 0.28, f: 900, f2: 250, glide: 0.35, dur: 0.38, wave: "square", lp: 1500, g: 0.25, vib: 12, vibDepth: 40 });
+        clear: (k) => {
+          k.thunk({ f: 110, f2: 45, dur: 0.4, g: 0.7 });
+          k.noise({ dur: 0.25, f: 4e3, q: 0.6, g: 0.2 });
+          k.pad({ freqs: [38, 50, 57, 61, 64, 69].map(mtof), dur: 2.3, g: 0.55, a: 0.02, r: 1.9, wave: "sawtooth", lp: 3500, lp2: 600, q: 3, detune: 16 });
+          [74, 78, 81, 85, 86, 90, 93, 97].forEach((m, i) => k.tone({ at: 0.02 + i * 0.09, f: mtof(m), dur: 0.1, wave: "square", lp: 4e3, g: 0.08, pan: -0.8 + 0.23 * i }));
         },
-        end: (k) => {
-          k.click({ f: 1200, q: 1, g: 0.5, dur: 0.02 });
-          k.metal({ at: 0.05, f: mtof(84), ratios: [1, 2.76, 5.4], dur: 0.8, g: 0.2 });
+        end: () => {
         }
       }
     },
     D: {
-      name: "Dark cinematic",
-      send: 0.45,
-      level: { trail: -1, alien: 5 },
-      desc: 'a sub boom and rising rumble, a cold beating shimmer over a low drone, a heavy "braam" on the reveal, an ominous alien croak, and a distant cell door to lead into the prison menu',
+      name: "Dark and gritty",
+      send: 0.4,
+      desc: "a heavy, saturated roar with extra sub, a low ominous drone that hangs in the smoke, and a cold metallic hit on clear that rings out into the prison menu",
       cues: {
-        launch: (k) => {
-          k.thunk({ f: 60, f2: 28, dur: 1.2, g: 0.9 });
-          k.noise({ dur: 1.8, f: 80, f2: 1400, type: "lowpass", q: 1, g: 0.55, a: 1.2 });
-          k.noise({ at: 0.6, dur: 1.2, f: 2500, f2: 5e3, q: 6, g: 0.1, a: 0.8 });
-        },
-        trail: (k) => {
-          k.pad({ freqs: [33].map(mtof), dur: 2.9, g: 0.4, a: 0.6, r: 0.8, lp: 260, detune: 10 });
-          [88, 89, 95].forEach((m, i) => k.tone({ at: i * 0.5, f: mtof(m), dur: 2.4 - i * 0.5, wave: "sine", g: 0.07, a: 0.8, vib: 0.7 + i * 0.3, vibDepth: 6 }));
-          k.noise({ dur: 2.6, f: 6500, type: "highpass", g: 0.04, a: 1.2 });
-        },
+        ignite: (k) => ignite(k, ROAR.D),
+        launch: (k) => launch(k, ROAR.D),
+        zip: (k) => zip(k, ROAR.D, 1.2),
         reveal: (k) => {
-          k.thunk({ f: 55, f2: 30, dur: 1.2, g: 0.9 });
-          k.noise({ dur: 0.5, f: 400, type: "lowpass", g: 0.5 });
-          k.pad({ freqs: [26, 38, 45, 50].map(mtof), dur: 2.6, g: 0.75, a: 0.03, r: 1.8, lp: 200, lp2: 1100, q: 3, detune: 14 });
+          smoke(k, 0.9);
+          k.pad({ at: 0.2, freqs: [26, 33, 38].map(mtof), dur: 2.7, g: 0.5, a: 1.8, r: 0.2, wave: "sawtooth", lp: 160, lp2: 520, q: 2, detune: 12 });
+          [86, 87].forEach((m, i) => k.tone({ at: 0.8 + i * 0.4, f: mtof(m), dur: 1.8, wave: "sine", g: 0.035, a: 1, vib: 0.6 + i * 0.3, vibDepth: 5 }));
+          k.noise({ at: 2.2, dur: 0.6, f: 300, f2: 2500, type: "bandpass", q: 1, g: 0.18, a: 0.55 });
         },
-        alien: (k) => {
-          k.tone({ f: 260, f2: 130, glide: 0.45, dur: 0.45, wave: "square", lp: 900, g: 0.3, vib: 9, vibDepth: 30 });
-          k.tone({ at: 0.55, f: 1400, f2: 1900, glide: 0.08, dur: 0.08, wave: "sine", g: 0.2 });
+        clear: (k) => {
+          k.thunk({ f: 60, f2: 32, dur: 1, g: 0.9 });
+          k.noise({ dur: 0.12, f: 1500, type: "lowpass", g: 0.5 });
+          k.metal({ f: 140, ratios: [1, 2.76, 5.4, 8.93, 13.3], dur: 2.2, g: 0.45, send: 0.55 });
+          k.metal({ at: 0.01, f: 410, ratios: [1, 2.32, 4.25], dur: 1.2, g: 0.15 });
+          k.pad({ freqs: [26, 38].map(mtof), dur: 2.3, g: 0.35, a: 0.05, r: 2, wave: "sawtooth", lp: 400, lp2: 140, detune: 10 });
+          glint(k, [88, 91, 95, 98], { g: 0.06, ratios: [1, 2.76, 5.4], dur: 0.5 });
         },
-        end: (k) => {
-          k.thunk({ at: 0.3, f: 90, f2: 45, dur: 0.3, g: 0.5 });
-          k.metal({ at: 0.3, f: 170, ratios: [1, 2.76, 5.4, 8.93], dur: 1.3, g: 0.35 });
-          k.noise({ at: 0.3, dur: 0.1, f: 1200, type: "lowpass", g: 0.3 });
+        end: () => {
         }
       }
     }
   };
   var INTRO_TRIMS = {
-    A: 0.3906,
-    B: 0.3194,
-    C: 0.3669,
-    D: 0.2596
+    A: 0.2889,
+    B: 0.2927,
+    C: 0.2544,
+    D: 0.1726
   };
   var INTRO_PEAK_DB = -6;
   function renderIntroCue(ctx, dest, cue, variant, when = ctx.currentTime, seed = Math.random() * 2 ** 31 | 0) {
@@ -1220,23 +1319,103 @@ var GreywaterSfx = (() => {
   let introPick = localStorage.getItem(ISTORE);
   if (!S.VARIANTS.includes(introPick)) introPick = null;
   const stingersEl = document.getElementById('stingers');
-  const skyTimers = [];
-  const sky = id => document.getElementById(id);
-  function skyReset() { skyTimers.forEach(clearTimeout); skyTimers.length = 0; ['skyArdza', 'skyStudios', 'skyAlien'].forEach(i => sky(i).classList.remove('on')); }
-  function skyCue(cue) {
-    sky('skyCue').textContent = 'cue: ' + cue;
-    if (cue === 'trail') sky('skyArdza').classList.add('on');
-    if (cue === 'reveal') { sky('skyArdza').classList.add('on'); sky('skyStudios').classList.add('on'); }
-    if (cue === 'alien') { sky('skyAlien').classList.add('on'); }
+  const TL = S.INTRO_TIMELINE, END = TL.end;
+  let introBus = null, animStart = null, animRaf = 0, animStop = END + 0.2;
+  function newIntroBus() {
+    if (introBus) stopIntroAudio(0.05);
+    introBus = ctx.createGain(); introBus.connect(master); return introBus;
   }
-  function playCue(cue, v) { if (!ctx) unlock(); S.renderIntroCue(ctx, master, cue, v, ctx.currentTime + 0.01); }
+  function stopIntroAudio(fade = 0.12) {
+    if (!introBus) return;
+    const bus = introBus; introBus = null;
+    const now = ctx.currentTime;
+    bus.gain.cancelScheduledValues(now); bus.gain.setValueAtTime(bus.gain.value, now); bus.gain.linearRampToValueAtTime(0, now + fade);
+    setTimeout(() => bus.disconnect(), fade * 1000 + 100);
+  }
+  // Preview: a sketch of src/ui/intro.ts driven by the audio clock.
+  const cv = document.getElementById('skyCv'), g2 = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  const stars = Array.from({ length: 70 }, () => [rnd() * W, rnd() * H * 0.8, rnd() * 1.4 + 0.3]);
+  const puffs = [];
+  for (let i = 0; i < 26; i++) puffs.push({ born: 0.25 + rnd() * 0.9, x0: W / 2, y0: H * 0.86, vx: (rnd() - 0.5) * 520, vy: -rnd() * 50, r: 40 + rnd() * 60, thin: 2.7 + rnd() * 1.6 });
+  for (let i = 0; i < 30; i++) { const u = rnd(); puffs.push({ born: 0.9 + u * 1.4, trail: true, u, x0: W / 2 + (rnd() - 0.5) * 30, vx: (rnd() - 0.5) * 60, vy: -10, r: 50 + rnd() * 70, thin: 2.8 + rnd() * 2.2 }); }
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const rocketY = t => t < TL.launch ? H * 0.78 : H * 0.78 - (H * 0.78 + 60) * Math.pow((t - TL.launch) / (TL.zip - TL.launch), 2);
+  function drawSky(t) {
+    g2.globalAlpha = 1; g2.fillStyle = '#04050b'; g2.fillRect(0, 0, W, H);
+    const gr = g2.createRadialGradient(W / 2, H * 1.3, 10, W / 2, H * 1.3, H * 1.2); gr.addColorStop(0, '#1b2140'); gr.addColorStop(1, '#04050b');
+    g2.fillStyle = gr; g2.fillRect(0, 0, W, H);
+    for (const [x, y, r] of stars) { g2.fillStyle = `rgba(255,255,255,${0.35 + 0.3 * Math.sin(t * 3 + x)})`; g2.fillRect(x, y, r, r); }
+    g2.fillStyle = '#2a2c33'; g2.beginPath(); g2.ellipse(W / 2, H * 1.55, W * 0.9, H * 0.7, 0, 0, Math.PI * 2); g2.fill();
+    // logo (behind the smoke)
+    const la = sm(TL.reveal + 0.2, TL.clear, t);
+    if (la > 0) {
+      g2.globalAlpha = la; g2.textAlign = 'center';
+      g2.fillStyle = '#f0ead8'; g2.font = '600 72px Oswald, "Arial Narrow", Arial, sans-serif'; g2.fillText('A R D Z A', W / 2, H * 0.47);
+      g2.fillStyle = '#e0a43a'; g2.font = '500 22px Oswald, "Arial Narrow", Arial, sans-serif'; g2.fillText('S T U D I O S', W / 2, H * 0.58);
+      if (t > TL.clear && t < TL.clear + 0.75) {
+        const u = (t - TL.clear) / 0.75, gx = -80 + u * (W + 160);
+        const gl = g2.createLinearGradient(gx - 40, 0, gx + 40, 0); gl.addColorStop(0, 'rgba(255,255,255,0)'); gl.addColorStop(0.5, 'rgba(255,250,230,0.55)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+        g2.globalCompositeOperation = 'lighter'; g2.fillStyle = gl; g2.fillRect(0, H * 0.3, W, H * 0.34); g2.globalCompositeOperation = 'source-over';
+      }
+      g2.globalAlpha = 1;
+    }
+    // rocket
+    const ry = rocketY(t);
+    if (ry > -60) {
+      const x = W / 2;
+      if (t > S.INTRO_TIMELINE.ignite) {
+        const fl = (t < TL.launch ? 0.4 + 0.6 * sm(TL.ignite, TL.launch, t) : 1.2) * (0.85 + 0.3 * Math.random());
+        const fg = g2.createRadialGradient(x, ry + 30, 2, x, ry + 30 + 30 * fl, 40 * fl); fg.addColorStop(0, '#fff6c8'); fg.addColorStop(0.4, '#ffae3a'); fg.addColorStop(1, 'rgba(255,80,20,0)');
+        g2.fillStyle = fg; g2.beginPath(); g2.ellipse(x, ry + 34 + 20 * fl, 10 * fl, 32 * fl, 0, 0, Math.PI * 2); g2.fill();
+      }
+      g2.fillStyle = '#d9d4c7'; g2.beginPath(); g2.moveTo(x, ry - 42); g2.quadraticCurveTo(x + 14, ry - 20, x + 12, ry + 26); g2.lineTo(x - 12, ry + 26); g2.quadraticCurveTo(x - 14, ry - 20, x, ry - 42); g2.fill();
+      g2.fillStyle = '#b5483a'; g2.beginPath(); g2.moveTo(x - 12, ry + 8); g2.lineTo(x - 24, ry + 30); g2.lineTo(x - 11, ry + 26); g2.fill();
+      g2.beginPath(); g2.moveTo(x + 12, ry + 8); g2.lineTo(x + 24, ry + 30); g2.lineTo(x + 11, ry + 26); g2.fill();
+      g2.fillStyle = '#3d6b8c'; g2.beginPath(); g2.arc(x, ry - 12, 5, 0, Math.PI * 2); g2.fill();
+    }
+    // smoke
+    for (const p of puffs) {
+      if (t < p.born) continue;
+      const age = t - p.born;
+      const y0 = p.trail ? rocketY(p.born) + 40 : p.y0;
+      const x = p.x0 + p.vx * (1 - Math.exp(-age * 1.4)) / 1.4, y = y0 + p.vy * age - (p.trail ? 0 : age * 6);
+      const r = p.r * (0.5 + Math.min(1.4, age * 0.6));
+      const a = 0.5 * sm(0, 0.3, age) * (1 - sm(p.thin, p.thin + 1.8, t));
+      if (a <= 0.003) continue;
+      const pg = g2.createRadialGradient(x, y, 0, x, y, r); pg.addColorStop(0, `rgba(205,200,195,${a})`); pg.addColorStop(1, 'rgba(205,200,195,0)');
+      g2.fillStyle = pg; g2.beginPath(); g2.arc(x, y, r, 0, Math.PI * 2); g2.fill();
+    }
+    const fade = sm(7.3, END, t);
+    if (fade > 0) { g2.fillStyle = `rgba(0,0,0,${fade})`; g2.fillRect(0, 0, W, H); }
+    let cueNow = 'before ignite';
+    for (const c of S.INTRO_CUES) if (t >= TL[c]) cueNow = 'cue: ' + c;
+    document.getElementById('skyCue').textContent = cueNow;
+    document.getElementById('skyT').textContent = 't = ' + Math.max(0, t).toFixed(2) + ' s';
+  }
+  function runAnim(t0) {
+    cancelAnimationFrame(animRaf);
+    animStart = ctx.currentTime - t0;
+    const step = () => {
+      const t = ctx.currentTime - animStart;
+      drawSky(Math.min(t, END));
+      if (t < animStop) animRaf = requestAnimationFrame(step);
+    };
+    step();
+  }
+  drawSky(TL.clear + 1);
+  function playCue(cue, v) {
+    if (!ctx) unlock();
+    S.renderIntroCue(ctx, newIntroBus(), cue, v, ctx.currentTime + 0.01);
+    animStop = Math.min(END + 0.2, TL[cue] + 3); runAnim(TL[cue]);
+  }
   function playStinger(v) {
     if (!ctx) unlock();
-    skyReset();
-    S.renderIntro(ctx, master, v, ctx.currentTime + 0.05);
-    S.INTRO_CUES.forEach(c => skyTimers.push(setTimeout(() => skyCue(c), S.INTRO_TIMELINE[c] * 1000 + 50)));
-    skyTimers.push(setTimeout(() => { skyReset(); sky('skyCue').textContent = 'to main menu'; }, S.INTRO_LENGTH * 1000));
+    S.renderIntro(ctx, newIntroBus(), v, ctx.currentTime + 0.05);
+    animStop = END + 0.2; runAnim(-0.05);
   }
+  document.getElementById('skipIntro').onclick = () => { if (ctx) stopIntroAudio(0.12); cancelAnimationFrame(animRaf); drawSky(END); document.getElementById('skyCue').textContent = 'skipped: audio faded in 120 ms'; };
   function refreshIntro() { stingersEl.querySelectorAll('.stinger').forEach(r => { r.classList.toggle('picked', r.dataset.v === introPick); r.querySelector('input').checked = r.dataset.v === introPick; }); }
   S.VARIANTS.forEach(v => {
     const st = S.INTRO_STINGERS[v];
@@ -1246,21 +1425,21 @@ var GreywaterSfx = (() => {
       <div><div class="d"><b>${v} · ${st.name}:</b> ${st.desc}</div><div class="cues"></div></div>
       <input type="radio" name="pick-intro" value="${v}" title="Pick stinger ${v}">`;
     row.querySelector('.full').onclick = () => playStinger(v);
-    S.INTRO_CUES.forEach(c => {
+    S.INTRO_CUES.filter(c => c !== 'end').forEach(c => {
       const b = document.createElement('button');
-      b.textContent = S.INTRO_CUE_LABELS[c]; b.dataset.cue = c;
-      b.onclick = () => { skyReset(); skyCue(c); playCue(c, v); };
+      b.textContent = S.INTRO_CUE_LABELS[c] + ' · ' + S.INTRO_TIMELINE[c] + 's'; b.dataset.cue = c;
+      b.onclick = () => playCue(c, v);
       row.querySelector('.cues').appendChild(b);
     });
     row.querySelector('input').onchange = () => { introPick = v; localStorage.setItem(ISTORE, v); refreshIntro(); };
     stingersEl.appendChild(row);
   });
   refreshIntro();
-  document.getElementById('stopAll').addEventListener('click', () => { if (ctx) { const was = volume; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.02); setTimeout(() => master.gain.setTargetAtTime(was * was, ctx.currentTime, 0.02), 250); } skyReset(); });
+  document.getElementById('stopAll').addEventListener('click', () => { if (ctx) { const was = volume; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.02); setTimeout(() => master.gain.setTargetAtTime(was * was, ctx.currentTime, 0.02), 250); } cancelAnimationFrame(animRaf); });
   window.__renderIntroOffline = async (v) => {
     const sr = 48000;
     const oc = new OfflineAudioContext(2, Math.ceil(sr * S.INTRO_LENGTH), sr);
-    S.renderIntro(oc, oc.destination, v, 0.02);
+    S.renderIntro(oc, oc.destination, v, 0);
     const buf = await oc.startRendering();
     return { sr, ch: [b64(buf.getChannelData(0)), b64(buf.getChannelData(1))] };
   };
