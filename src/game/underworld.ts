@@ -81,7 +81,8 @@ export class Underworld {
     const g = this.g;
     const lead: Record<string, FID> = { viktor: 'table', brick: 'table', clerk: 'table', gaff: 'pier', sol: 'count' };
     // generic inmates by cell: the block is geographically split, like a real tier.
-    const plan: Record<number, (FID | null)[]> = { 2: ['count', 'count'], 4: ['count', null], 5: [null], 6: ['pier', null], 7: ['pier', 'pier'], 8: ['pier'], 9: ['table', 'table'], 11: ['table'] };
+    // Most of the block is unaffiliated: crews are a loud minority (9 of 21 with leaders), not the whole prison.
+    const plan: Record<number, (FID | null)[]> = { 2: ['count', null], 4: [null, null], 5: [null], 6: ['pier', null], 7: ['pier', null], 8: [null], 9: ['table', null], 11: [null] };
     const seen: Record<number, number> = {};
     for (const p of g.people) {
       if (p.kind !== 'inmate') continue;
