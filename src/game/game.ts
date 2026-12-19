@@ -1140,6 +1140,7 @@ export class Game {
   saveBlocked(): string | null {
     if (this.ended) return 'The game is over.';
     if (this.scene.active) return 'Can\'t save during a scene.';
+    if (this.riot?.active()) return 'Can\'t save during a riot.';
     if (this.alarm > 0 || this.flags.busting || this.people.some((g) => g.kind === 'guard' && g.gstate === 'chase')) return 'Can\'t save while guards are after you.';
     if (this.player.ko > 0) return 'Can\'t save while you\'re out cold.';
     return null;

@@ -122,7 +122,7 @@ export function drawRiotLit(ctx: CanvasRenderingContext2D, g: Game, t: number) {
     }
     for (const gs of c.gas) {
       const r = R.gasR(gs);
-      if (Math.random() < dt * 8 && r > 10) { const a = Math.random() * PI * 2, d = Math.random() * r * 0.8; puff(gs.x + Math.cos(a) * d, gs.y + Math.sin(a) * d * 0.6 - 6, Math.cos(a) * 6, -4, 2 + Math.random(), 10 + Math.random() * 8, '#d9e3cc', 0.28); }
+      if (Math.random() < dt * 16 && r > 10) { const a = Math.random() * PI * 2, d = Math.random() * r * 0.8; puff(gs.x + Math.cos(a) * d, gs.y + Math.sin(a) * d * 0.6 - 6, Math.cos(a) * 6, -4, 2 + Math.random(), 10 + Math.random() * 8, '#d9e3cc', 0.28); }
     }
     for (const cn of c.cans) { const k = cn.t / cn.dur; const x = cn.sx + (cn.tx - cn.sx) * k, y = cn.sy + (cn.ty - cn.sy) * k - Math.sin(k * PI) * 46; if (Math.random() < 0.7) puff(x, y, 0, -3, 0.8, 3, '#e6eedc', 0.5); }
   }
@@ -157,12 +157,17 @@ export function drawRiotLit(ctx: CanvasRenderingContext2D, g: Game, t: number) {
   for (const gs of c.gas) {
     const r = R.gasR(gs);
     if (r < 2) continue;
-    for (let i = 0; i < 6; i++) {
-      const a = i * 1.047 + gs.t * 0.25, d = r * 0.42;
-      const x = gs.x + Math.cos(a) * d, y = gs.y - 8 + Math.sin(a) * d * 0.55;
-      const gr = ctx.createRadialGradient(x, y, 0, x, y, r * 0.75);
-      gr.addColorStop(0, 'rgba(225,235,210,0.32)'); gr.addColorStop(1, 'rgba(225,235,210,0)');
-      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r * 0.75, 0, 7); ctx.fill();
+    // base haze hugging the floor, then rolling lobes on top
+    const base = ctx.createRadialGradient(gs.x, gs.y, 0, gs.x, gs.y, r * 1.15);
+    base.addColorStop(0, 'rgba(214,226,190,0.42)'); base.addColorStop(0.7, 'rgba(214,226,190,0.2)'); base.addColorStop(1, 'rgba(214,226,190,0)');
+    ctx.fillStyle = base; ctx.beginPath(); ctx.ellipse(gs.x, gs.y, r * 1.15, r * 0.8, 0, 0, 7); ctx.fill();
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.698 + gs.t * (i % 2 ? 0.22 : -0.17), d = r * (i % 3 === 0 ? 0.18 : 0.5);
+      const x = gs.x + Math.cos(a) * d, y = gs.y - 10 + Math.sin(a) * d * 0.55 - (i % 3) * 4;
+      const rr = r * (0.5 + (i % 3) * 0.12);
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, rr);
+      gr.addColorStop(0, 'rgba(236,242,222,0.45)'); gr.addColorStop(0.6, 'rgba(220,230,200,0.2)'); gr.addColorStop(1, 'rgba(220,230,200,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.fill();
     }
   }
   for (const cn of c.cans) {
@@ -325,6 +330,7 @@ function drawSpank(ctx: CanvasRenderingContext2D, W: number, H: number, g: Game,
   ctx.strokeStyle = shade(shirt, -0.2); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(420, 252); ctx.lineTo(420, 294); ctx.stroke();
   // head hanging off the left, face in profile
   const hx = 224, hy = 304 + (wince ? 3 : 0);
+  ctx.strokeStyle = shade(skin, -0.12); ctx.lineWidth = 20; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(262, 272); ctx.lineTo(hx + 14, hy - 4); ctx.stroke(); // neck
   ctx.fillStyle = skin; ctx.beginPath(); ctx.ellipse(hx, hy, 28, 30, 0.3, 0, 7); ctx.fill();
   ctx.fillStyle = ap.hairColor || '#2a2018'; ctx.beginPath(); ctx.ellipse(hx + 12, hy - 10, 22, 22, 0.5, PI * 0.9, PI * 2.1); ctx.fill();
   ctx.fillStyle = shade(skin, -0.15); ctx.beginPath(); ctx.ellipse(hx + 8, hy + 2, 6, 8, 0, 0, 7); ctx.fill(); // ear
@@ -349,7 +355,7 @@ function drawSpank(ctx: CanvasRenderingContext2D, W: number, H: number, g: Game,
     ctx.fillRect(x - cell / 2, y - cell / 2, cell + 0.5, cell + 0.5);
     if (n > 0) { ctx.fillStyle = `rgba(230,40,40,${Math.min(0.5, 0.13 * n) * (0.6 + v * 0.4)})`; ctx.fillRect(x - cell / 2, y - cell / 2, cell + 0.5, cell + 0.5); }
   }
-  ctx.save(); ctx.translate(cx, cy - 44); ctx.rotate(-0.12);
+  ctx.save(); ctx.translate(cx + 4, cy + 46); ctx.rotate(-0.08);
   ctx.fillStyle = '#111'; ctx.fillRect(-36, -9, 72, 18); ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Oswald, sans-serif'; ctx.textBaseline = 'middle'; ctx.fillText('CENSORED', 0, 1);
   ctx.restore(); ctx.textBaseline = 'alphabetic';
   // warden's resting hand on the small of your back

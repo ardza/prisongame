@@ -8,7 +8,7 @@ import { itemIcon } from './icons';
 import { KEISTERABLE, freshWord, freshColor } from '../game/keister';
 
 const CSS = `
-.riot-hud { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:6; pointer-events:none; display:flex; flex-direction:column; align-items:center; gap:6px; font-family:Oswald, sans-serif; }
+.riot-hud { position:absolute; top:54px; left:50%; transform:translateX(-50%); z-index:6; pointer-events:none; display:flex; flex-direction:column; align-items:center; gap:6px; font-family:Oswald, sans-serif; }
 .riot-hud .rb { background:rgba(24,8,6,0.86); border:1px solid #b8322a; border-left:4px solid #e0442a; padding:8px 14px 9px; min-width:340px; max-width:520px; color:#f1e6d8; box-shadow:0 4px 18px rgba(0,0,0,0.5); }
 .riot-hud .rb h4 { margin:0 0 4px; font-size:17px; letter-spacing:2px; color:#ff6a3c; animation: rtPulse 1s ease-in-out infinite; }
 .riot-hud .rb.lock { border-color:#4a6a8a; border-left-color:#7aa6d6; background:rgba(8,14,24,0.86); }
@@ -63,7 +63,7 @@ export function riotHud(hud: { hud: HTMLElement }, g: Game) {
     lines.push('<div>Loot the canteen, kitchen and pill cabinet — rare stock, more heat.</div>');
     if (c.kind === 'prison' && c.gateOpen) lines.push('<div>Run: the <b>yard gate</b> is down. The west delivery gate takes a staff key.</div>');
     lines.push(`<div>Fight: ${c.kind === 'gang' ? 'stand with your crew for respect' : 'respect from the yard'} — and heat if they ID you.</div>`);
-    lines.push(c.phase === 'riot' ? `<div class="dim">Riot team deploying in ${Math.max(0, Math.ceil((c.kind === 'prison' ? 28 : 16) - c.t))}s.</div>` : '<div class="dim">Riot team sweeping. Anyone outside a cell gets zip-tied.</div>');
+    lines.push(c.phase === 'riot' ? `<div class="dim">Riot team deploying in ${Math.max(0, Math.ceil((c.kind === 'prison' ? 28 : 24) - c.t))}s.</div>` : '<div class="dim">Riot team sweeping. Anyone outside a cell gets zip-tied.</div>');
     h = `<div class="rb"><h4>${c.kind === 'prison' ? 'RIOT' : 'GANG RIOT'}</h4>${lines.join('')}</div>`;
   } else if (R.locked()) {
     const a = R.s.aft!;

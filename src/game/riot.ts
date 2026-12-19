@@ -34,7 +34,7 @@ export interface RiotRun {
   part: number; seen: boolean; lastHit: number; looted: number; arrested: boolean; tied: boolean; hitGuard: boolean; hitRival: number;
   gasCd: number; barkT: number; endT: number; gateOpen: boolean; roomsHot: Set<string>;
   speeds: Map<number, number>; lootSpots: { x: number; y: number; kind: string }[]; looted_: Set<string>;
-  gasOnPlayer: number; coordinated: boolean;
+  gasOnPlayer: number; coordinated: boolean; rally?: { x: number; y: number }; stall?: number; gassed?: boolean;
 }
 
 export interface RiotState {
@@ -62,6 +62,8 @@ const BARKS = {
   nurse: ['Get out of my infirmary!', 'Take the aspirin and go!', 'Don\'t you dare.'],
   chatter: ['One more cold tray, I swear to God.', 'Somebody\'s gonna get hurt.', 'Feels like a storm in here.', 'They keep squeezing, something\'s gonna pop.', 'You hear what Mercer did?', 'Block\'s too full. Too many bodies.'],
 };
+
+const GANG_BARKS = (f: FID) => { const F = FACTIONS[f]; return [`${F.initials}! ${F.initials}!`, `${F.initials} up! Get some!`, `This is ${F.initials} yard now!`, 'Run up then! RUN UP!', 'Fuck around and find out!', 'Hold the bench! Hold it!']; };
 
 const RIOT_AP = (seed: number) => ({ skin: ['#e8b994', '#b07a4f', '#d29b6c', '#5e3b25', '#f3d2b3'][seed % 5], hairStyle: 0, hairColor: '#141210', facial: seed % 3, build: 2 + (seed % 2), mark: 0, outfit: 'riot' as const });
 
@@ -95,7 +97,7 @@ export class RiotSystem {
     return false;
   }
   /** riot officers don't take bribes or chat */
-  noTalk(p: Person) { return p.ap.outfit === 'riot' || (!!this.cur && p.kind === 'guard'); }
+  noTalk(p: Person) { const r = this.cur?.rioters.get(p.id); return p.ap.outfit === 'riot' || (!!this.cur && p.kind === 'guard') || (!!r && r.role !== 'hide'); }
   tensionWord() { const t = this.s.tension; return t >= 85 ? 'Something is about to give.' : t >= 70 ? 'The block feels wrong today. Men are watching the guards.' : ''; }
   addTension(v: number) { this.s.tension = clamp(this.s.tension + v, 0, 100); }
 
@@ -283,12 +285,16 @@ export class RiotSystem {
     const g = this.g, uw = g.uw;
     if (this.cur) return false;
     const brawl = uw.brawl;
+    const bf = brawl?.fighters.filter((f) => !f.hidden) || [];
+    const rally = bf.length ? { x: Math.floor(bf.reduce((a, f) => a + f.x, 0) / bf.length / TILE), y: Math.floor(bf.reduce((a, f) => a + f.y, 0) / bf.length / TILE) } : { x: 47, y: 50 };
     if (brawl) { const bs = (uw as any).baseSpeed as Map<number, number> | undefined; for (const f of brawl.fighters) { const b = bs?.get(f.id); if (b) f.speed = b; } bs?.clear(); brawl.over = true; uw.brawl = null; }
     const c: RiotRun = {
       kind, sides, t: 0, phase: 'riot', rioters: new Map(), team: [], perim: [], slots: new Map(), fires: [], gas: [], cans: [], victim: null,
       center: null, cpath: [], cgoal: '', cT: 0, part: 0, seen: false, lastHit: -1e9, looted: 0, arrested: false, tied: false, hitGuard: false, hitRival: 0,
       gasCd: 4, barkT: 0, endT: 0, gateOpen: false, roomsHot: new Set(), speeds: new Map(), lootSpots: this.findLootSpots(), looted_: new Set(), gasOnPlayer: 0, coordinated,
     };
+    c.rally = rally;
+    this.s.plan = null;
     this.cur = c; this.s.active = kind;
     const yard = (p: Person) => { const r = g.roomOf(p)?.id; return r === 'yard' || r === 'yardway'; };
     for (const p of g.people) {
@@ -297,15 +303,16 @@ export class RiotSystem {
       let role: Role;
       const R = g.rng.next();
       if (p.key && STORY_SAFE.has(p.key)) role = 'hide';
+      else if ((g.roomOf(p)?.id || '').startsWith('cell') && ((kind === 'gang' && !(coordinated && fid && sides.includes(fid))) || this.locked() || g.rng.next() > (fid ? 0.65 : 0.35))) role = 'hide'; // napping in his cell when it kicked off — most stay put
       else if (uw.fishP.includes(p)) role = 'hide';
-      else if (kind === 'gang') role = fid && sides.includes(fid) && (yard(p) || coordinated) ? 'fight' : yard(p) && R < 0.55 ? 'watch' : 'hide';
+      else if (kind === 'gang') role = fid && sides.includes(fid) && (yard(p) || coordinated || g.rng.chance(0.5)) ? 'fight' : yard(p) && !fid && R < 0.3 ? 'fight' : yard(p) && R < 0.75 ? 'watch' : 'hide';
       else if (fid) role = R < 0.7 ? 'fight' : R < 0.88 ? 'loot' : 'burn';
       else role = R < 0.3 ? 'hide' : R < 0.55 ? 'loot' : R < 0.7 ? 'burn' : 'fight';
       c.rioters.set(p.id, { p, role, fid, foe: null, foeT: 0, spot: null, actT: 0, gas: 0, down: false, cuffed: false, hits: 0, loots: 0 });
       c.speeds.set(p.id, p.speed);
       if (role !== 'hide' && role !== 'watch') p.speed *= 1.35;
       p.hostile = false; p.act = undefined; p.path = []; p.goal = undefined;
-      if (role !== 'hide' && g.rng.chance(0.5)) { p.bark = g.pick(BARKS.start); p.barkT = 2.5; }
+      if (role !== 'hide' && g.rng.chance(0.5)) { p.bark = kind === 'gang' && fid && role === 'fight' ? g.pick(GANG_BARKS(fid)) : kind === 'gang' ? g.pick(BARKS.watch) : g.pick(BARKS.start); p.barkT = 2.5; }
     }
     // the guard who didn't get out in time / the nurse with the pill cabinet
     if (kind === 'prison') {
@@ -412,6 +419,18 @@ export class RiotSystem {
     if (v.nurse && close.length) { v.lostT += dt; if (v.lostT > 45) { v.lost = true; g.notify('They cleaned out the pill cabinet. Okafor locked herself in the supply closet and won\'t come out.', 'warn'); } }
   }
 
+  private freeNear(x: number, y: number, p: Person) {
+    for (let i = 0; i < 12; i++) { const tx = x + this.g.rng.int(-2, 2), ty = y + this.g.rng.int(-2, 2); if (!this.g.blocked(p, tx, ty)) return { x: tx, y: ty }; }
+    return { x, y };
+  }
+
+  private crowd(r: Rioter): string[] {
+    const c = this.cur!;
+    if (c.phase === 'response') return BARKS.response;
+    if (c.kind === 'gang') return r.fid && c.sides.includes(r.fid) && r.role === 'fight' ? GANG_BARKS(r.fid) : BARKS.watch;
+    return c.t > 18 ? BARKS.mid : BARKS.start;
+  }
+
   private activeR(r: Rioter) { return !r.cuffed && !r.down && r.p.ko <= 0 && !r.p.hidden; }
 
   private rioterAI(r: Rioter, dt: number) {
@@ -464,7 +483,7 @@ export class RiotSystem {
         else if (!foeOk(r.foe) || r.foeT <= 0) { r.foe = this.pickFoe(r); r.foeT = 3; }
         const f = r.foe;
         if (!f) { // rampage
-          if (!r.spot || this.go(p, r.spot.x, r.spot.y, dt, 1.1)) { const S = g.map.spots.yard; r.spot = c.kind === 'gang' || !S ? { x: Math.floor(p.x / TILE) + g.rng.int(-3, 3), y: Math.floor(p.y / TILE) + g.rng.int(-3, 3) } : S[g.rng.int(0, S.length - 1)]; }
+          if (!r.spot || this.go(p, r.spot.x, r.spot.y, dt, 1.1)) { const S = g.map.spots.yard, inYard = ['yard', 'yardway'].includes(g.roomOf(p)?.id || ''); r.spot = c.kind === 'gang' && !inYard ? this.freeNear(c.rally!.x, c.rally!.y, p) : (c.kind === 'gang' && inYard) || !S ? { x: Math.floor(p.x / TILE) + g.rng.int(-3, 3), y: Math.floor(p.y / TILE) + g.rng.int(-3, 3) } : S[g.rng.int(0, S.length - 1)]; }
           return;
         }
         const d = dist(p.x, p.y, f.x, f.y);
@@ -473,7 +492,7 @@ export class RiotSystem {
         if (p.attackCd <= 0 && g.rng.chance(dt * 2.4)) {
           if (f.ap.outfit === 'riot') { f.hp = Math.max(f.hp, 200); } // shields eat punches
           g.punch(p); r.hits++;
-          if (g.rng.chance(0.15)) { p.bark = g.pick(c.phase === 'response' ? BARKS.response : c.t > 20 ? BARKS.mid : BARKS.start); p.barkT = 1.8; }
+          if (g.rng.chance(0.15)) { p.bark = g.pick(this.crowd(r)); p.barkT = 1.8; }
         }
         return;
       }
@@ -488,9 +507,13 @@ export class RiotSystem {
     if (B.p) return B.p;
     for (const o of c.rioters.values()) {
       if (o === r || !this.activeR(o) || (o.role !== 'fight' && c.kind === 'prison')) continue;
-      if (c.kind === 'gang') { if (!o.fid || !r.fid || o.fid === r.fid || !c.sides.includes(o.fid)) continue; }
+      if (c.kind === 'gang') {
+        // gang men fight the other side (and anyone who jumped in); opportunists swing at whoever's wearing colours
+        if (o.role !== 'fight') continue;
+        if (r.fid ? (o.fid === r.fid || (o.fid && !c.sides.includes(o.fid))) : !o.fid) continue;
+      }
       else if (r.fid && o.fid === r.fid) continue;
-      consider(o.p, 320);
+      consider(o.p, c.kind === 'gang' ? 640 : 320);
     }
     // the player is fair game for the other side
     const pl = g.player;
@@ -538,13 +561,17 @@ export class RiotSystem {
       this.tiePlayer(m); return;
     }
     // engage nearby rioters
-    let tgt: Rioter | null = null, bd = 80;
+    let tgt: Rioter | null = null, bd = 150;
     for (const r of c.rioters.values()) {
       if (r.cuffed || r.p.hidden || r.role === 'hide') continue;
       const d = dist(r.p.x, r.p.y, m.x, m.y);
-      if (d < bd && dist(r.p.x, r.p.y, ctr.x, ctr.y) < 150) { bd = d; tgt = r; }
+      if (d < bd && dist(r.p.x, r.p.y, ctr.x, ctr.y) < 190) { bd = d; tgt = r; }
     }
+    // a man already on the cuffs doesn't need two officers
+    if (tgt && (tgt.down || tgt.p.ko > 0) && c.team.some((o) => o !== m && (o as any).riotTgt === tgt!.p.id && dist(o.x, o.y, tgt!.p.x, tgt!.p.y) < 30)) tgt = null;
+    (m as any).riotTgt = tgt ? tgt.p.id : 0;
     if (tgt) {
+      (m as any).riotBusy = c.t;
       const t = tgt.p;
       if (bd > 22) { this.go(m, Math.floor(t.x / TILE), Math.floor(t.y / TILE), dt, 1.1, bd < 70 ? t : undefined); return; }
       m.moving = false; m.dir = Math.atan2(t.y - m.y, t.x - m.x);
@@ -564,7 +591,7 @@ export class RiotSystem {
     const hx = Math.cos(c.cT), hy = Math.sin(c.cT);
     const off = (k - (w - 1) / 2) * 22;
     let sx = ctr.x - hy * off - hx * rank * 26, sy = ctr.y + hx * off - hy * rank * 26;
-    if (g.blocked(m, Math.floor(sx / TILE), Math.floor(sy / TILE))) { sx = ctr.x - hx * rank * 20; sy = ctr.y - hy * rank * 20; }
+    if (g.blocked(m, Math.floor(sx / TILE), Math.floor(sy / TILE))) { sx = ctr.x - hx * i * 18; sy = ctr.y - hy * i * 18; }
     const d = dist(m.x, m.y, sx, sy);
     if (d > 48) this.go(m, Math.floor(sx / TILE), Math.floor(sy / TILE), dt, 1.25);
     else if (d > 3) { const a = Math.atan2(sy - m.y, sx - m.x); g.moveBy(m, Math.cos(a) * m.speed * 1.1 * dt, Math.sin(a) * m.speed * 1.1 * dt); m.moving = true; m.walk += dt * 9; m.dir = c.cT; }
@@ -607,12 +634,14 @@ export class RiotSystem {
     let goal: Person | null = null, bd = 1e9;
     for (const r of c.rioters.values()) {
       if (r.cuffed || r.p.hidden || r.role === 'hide') continue;
-      const d = dist(r.p.x, r.p.y, ctr.x, ctr.y);
+      const d = dist(r.p.x, r.p.y, ctr.x, ctr.y) - (r.down || r.p.ko > 0 ? 160 : 0); // men already on the floor are the easy ones
       if (d < bd) { bd = d; goal = r.p; }
     }
     // stop while the line is busy close by
-    const busy = c.team.some((m) => dist(m.x, m.y, ctr.x, ctr.y) > 60);
-    if (!goal || busy || bd < 40) return;
+    // stop while an officer is actually cuffing/fighting near the line (but never stall more than a few seconds)
+    const engaged = c.team.some((m) => c.t - ((m as any).riotBusy ?? -99) < 0.5 && dist(m.x, m.y, ctr.x, ctr.y) < 200) || c.team.some((m) => dist(m.x, m.y, ctr.x, ctr.y) > 150);
+    c.stall = engaged ? (c.stall || 0) + dt : 0;
+    if (!goal || (engaged && c.stall < 6) || dist(goal.x, goal.y, ctr.x, ctr.y) < 40) return;
     const key = `${Math.floor(goal.x / TILE)},${Math.floor(goal.y / TILE)}`;
     if (key !== c.cgoal || !c.cpath.length) {
       c.cgoal = key;
@@ -634,10 +663,12 @@ export class RiotSystem {
     c.gasCd -= dt;
     if (c.gasCd > 0 || !c.center) return;
     const ctr = c.center;
-    const act = [...c.rioters.values()].filter((r) => this.activeR(r) && r.role !== 'hide' && dist(r.p.x, r.p.y, ctr.x, ctr.y) < 6 * TILE && dist(r.p.x, r.p.y, ctr.x, ctr.y) > 50);
+    const act = [...c.rioters.values()].filter((r) => this.activeR(r) && r.role !== 'hide' && dist(r.p.x, r.p.y, ctr.x, ctr.y) < 8 * TILE && dist(r.p.x, r.p.y, ctr.x, ctr.y) > 50);
+    const need = c.gas.length || c.cans.length || c.gassed ? 2 : 1; // the first canister goes in at the first sign of trouble
     const plNear = dist(g.player.x, g.player.y, ctr.x, ctr.y) < 6 * TILE && !g.inOwnCell(g.player) && performance.now() - c.lastHit < 20000;
-    if (act.length < 3 && !plNear) return;
-    const pts = act.length >= 3 ? act.map((r) => r.p) : [g.player];
+    if (act.length < need && !plNear) return;
+    c.gassed = true;
+    const pts = act.length >= need ? act.map((r) => r.p) : [g.player];
     const tx = pts.reduce((s, p) => s + p.x, 0) / pts.length, ty = pts.reduce((s, p) => s + p.y, 0) / pts.length;
     const thrower = c.team[c.team.length - 1];
     c.cans.push({ sx: thrower.x, sy: thrower.y - 20, tx, ty, t: 0, dur: 0.9 });
@@ -666,6 +697,7 @@ export class RiotSystem {
     c.t += dt;
     const v = c.victim;
     if (v && !v.nurse && !v.saved) {
+      if (!v.lost && c.t < 40) v.p.hp = Math.max(v.p.hp, 60); // give the player a window to get there
       if (!v.lost && v.p.ko > 0) { v.lost = true; g.notify(`${v.p.name} is down. Nobody's going to help him now. His keys are still on his belt.`, 'warn'); }
       if (v.lost) v.p.ko = Math.max(v.p.ko, 2);
     }
@@ -677,7 +709,7 @@ export class RiotSystem {
       g.notify('They\'ve torn the yard gate off its hinges. Beyond it: no man\'s land, the west delivery gate — and soon, the riot team\'s perimeter.', 'warn');
     }
     for (const d of g.map.doors) if (d.tag === 'yarddoor') d.forcedOpen = Math.max(d.forcedOpen || 0, 1);
-    if (c.phase === 'riot' && c.t > (c.kind === 'prison' ? 28 : 16)) this.deploy();
+    if (c.phase === 'riot' && c.t > (c.kind === 'prison' ? 28 : 24)) this.deploy();
     if (c.phase === 'response') { this.moveCenter(dt); this.throwGas(dt); }
     g.alarm = Math.max(g.alarm, 0.5);
     // fires
@@ -721,11 +753,11 @@ export class RiotSystem {
     if (c.barkT <= 0) {
       c.barkT = 0.7;
       const pool = [...c.rioters.values()].filter((r) => this.activeR(r) && r.role !== 'hide' && r.p.barkT <= 0 && dist(r.p.x, r.p.y, g.player.x, g.player.y) < 300);
-      if (pool.length && g.rng.chance(0.5)) { const r = g.pick(pool); r.p.bark = g.pick(c.phase === 'response' ? BARKS.response : c.t > 18 ? BARKS.mid : BARKS.start); r.p.barkT = 2.2; }
+      if (pool.length && g.rng.chance(0.5)) { const r = g.pick(pool); r.p.bark = g.pick(this.crowd(r)); r.p.barkT = 2.2; }
     }
     // done?
-    const left = [...c.rioters.values()].filter((r) => !r.cuffed && !r.p.hidden && !(r.role === 'hide' && g.inOwnCell(r.p)) && !(r.role === 'watch' && r.down)).length;
-    const timeUp = c.t > (c.kind === 'prison' ? 200 : 150);
+    const left = [...c.rioters.values()].filter((r) => !r.cuffed && !r.p.hidden && r.role !== 'hide' && !(r.role === 'watch' && r.down)).length;
+    const timeUp = c.t > (c.kind === 'prison' ? 170 : 130);
     if (c.phase === 'response' && (left === 0 || timeUp)) {
       c.endT += dt;
       if (c.endT > 3 && !g.inMenu && !g.flags.busting && !g.scene.active) this.finish();
@@ -834,8 +866,12 @@ export class RiotSystem {
   /** Walk toward a tile (pathfinding + steering). Returns true on arrival. `chase` steers straight at a person when close. */
   go(p: Person, gx: number, gy: number, dt: number, mul = 1, chase?: Person): boolean {
     const g = this.g;
+    let tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
+    // got up off a bunk / table: step onto the nearest free tile first
+    if (g.map.solidAt(tx, ty)) {
+      for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [0, 2], [2, 0], [-2, 0]]) if (!g.blocked(p, tx + dx, ty + dy)) { p.x = (tx + dx) * TILE + 16; p.y = (ty + dy) * TILE + 18; tx += dx; ty += dy; p.path = []; p.goal = undefined; break; }
+    }
     if (chase) { this.steer(p, chase.x, chase.y, dt, mul); return false; }
-    const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
     if (tx === gx && ty === gy) { p.moving = false; p.path = []; return true; }
     p.repath -= dt;
     if (!p.goal || p.goal.x !== gx || p.goal.y !== gy || (p.path.length === 0 && p.repath <= 0) || p.stuck > 1.2) {
