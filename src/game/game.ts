@@ -1,3 +1,4 @@
+import { writeSave, SlotId } from './saves';
 import { WorldMap, TILE, MAP_W, MAP_H, T, Door, Obj, Room } from '../world/map';
 import { findPath } from '../world/pathfind';
 import { makePerson, Person } from './person';
@@ -28,6 +29,7 @@ export interface UIHooks {
   chapter(n: number, title: string, subtitle: string): void;
   busy(label: string, t: number, onDone: () => void): void;
   choice(title: string, options: { text: string; do: () => void }[]): void;
+  gameOver(g: Game, cause: string): void;
 }
 
 const INV_SIZE = 8;
@@ -234,7 +236,11 @@ export class Game {
     n.hygiene = clamp(n.hygiene - 0.035, 0, 100);
     const target = (n.hunger + n.energy + n.hygiene) / 3;
     n.mood = clamp(n.mood + (target - n.mood) * 0.004, 0, 100);
-    if (n.hunger <= 0) this.player.hp = clamp(this.player.hp - 0.05, 1, 100);
+    if (n.hunger <= 0 && !this.ended) {
+      this.player.hp = clamp(this.player.hp - 0.05, 0, 100);
+      if (this.player.hp < 30 && this.flags.starve_warn !== this.day) { this.flags.starve_warn = this.day; this.notify('You\'re starving. Your body is eating itself — get food, now.', 'bad'); }
+      if (this.player.hp <= 0) { this.die('starvation'); return; }
+    }
     this.heat = clamp(this.heat - 0.01, 0, 100);
     if (this.player.hp < 100 && !this.player.sleeping) this.player.hp = clamp(this.player.hp + 0.01, 0, 100);
     this.uw.onMinute(t);
@@ -244,6 +250,7 @@ export class Game {
 
   private newDay() {
     this.day++;
+    if (this.flags.injury) this.flags.injury = Math.max(0, this.flags.injury - 1);
   }
 
   private morning() {
@@ -260,7 +267,7 @@ export class Game {
     if (this.day === 3 && !this.flags.jonah_bruised) { this.flags.jonah_bruised = true; }
     if (this.sentence <= 0 && !this.ended) { this.end('timeserved'); return; }
     if (this.flags.jonah_night) { this.flags.jonah_night = false; }
-    this.autosave();
+    this.autosave(`Morning, day ${this.day}`);
   }
 
   /** why yesterday wasn't a good-behaviour day (read before dayLog resets) */
@@ -760,6 +767,7 @@ export class Game {
     const t = this.time % 1440;
     if (this.isLockdown() || t >= 1290) { this.flags.sleepUntil = 355; }
     else this.flags.sleepUntil = undefined;
+    if (this.flags.sleepUntil && !this.player.sleeping) this.autosave(`Lights out, night ${this.day}`);
     this.player.sleeping = true;
   }
 
@@ -844,6 +852,9 @@ export class Game {
     this.uw.onKO(p, by);
     p.hp = 0; p.ko = p === this.player ? 3 : 25; p.hostile = false;
     if (p === this.player) {
+      // beatings stack: three knockouts without time to heal (or one from someone who means it) and you don't wake up
+      const inj = this.flags.injury = (this.flags.injury || 0) + 1;
+      if (inj >= 3 || ((by as any).lethal && inj >= 2)) { this.die(by.kind === 'guard' ? 'beaten to death by a guard' : `beaten to death${by.name ? ' by ' + by.name : ''}`); return; }
       this.notify('You blacked out.', 'bad');
       if (by.key === 'brick') { this.flags.brick_settled = true; this.flags.brick_lost = true; }
       return;
@@ -865,6 +876,7 @@ export class Game {
     this.skipTime(180);
     this.notify(this.flags.brick_lost && !this.flags.brick_lost_msg ? 'You wake in the Infirmary. Nurse Okafor: "Brick says you\'re square now. Men are idiots."' : 'You wake up in the Infirmary, three hours later.', 'warn');
     if (this.flags.brick_lost) this.flags.brick_lost_msg = true;
+    if ((this.flags.injury || 0) >= 2) setTimeout(() => this.notify('Okafor: "Cracked ribs, concussion. One more beating like that and you don\'t wake up. Lay low a few days."', 'bad'), 2500);
   }
 
   // ───────────────────────── busted / escape / end ─────────────────────────
@@ -919,7 +931,6 @@ export class Game {
     if (this.ended) return;
     if (id === 'daylight') this.flags.ledger_out = true;
     this.ended = true;
-    localStorage.removeItem('greywater_save');
     this.ui.ending(this, id);
   }
   endingData(id: string) { return ENDINGS[id]; }
@@ -1113,6 +1124,7 @@ export class Game {
   }
   private load(s: any) {
     Object.assign(this, { day: s.day, time: s.time, money: s.money, stats: s.stats, needs: s.needs, heat: s.heat, sentence: s.sentence, infractions: s.infractions, inv: s.inv, stash: s.stash, flags: s.flags, rels: s.rels, dig: s.dig });
+    this.flags.busting = false; delete this.flags.dead;
     this.plans = new Set(s.plans); this.cutFence = new Set(s.cut || []);
     this.player.job = s.job; this.player.x = s.px; this.player.y = s.py; this.player.hp = s.hp ?? 100;
     this.lastMinute = Math.floor(this.time);
@@ -1123,5 +1135,22 @@ export class Game {
     this.uw.load(s.fx);
     this.riot.load(s.rk);
   }
-  autosave() { if (!this.ended) localStorage.setItem('greywater_save', JSON.stringify(this.serialize())); }
+  autosave(label = 'Autosave') { if (!this.ended) writeSave('auto', this.serialize(), label); }
+  /** why a manual save isn't allowed right now, or null if it is */
+  saveBlocked(): string | null {
+    if (this.ended) return 'The game is over.';
+    if (this.scene.active) return 'Can\'t save during a scene.';
+    if (this.alarm > 0 || this.flags.busting || this.people.some((g) => g.kind === 'guard' && g.gstate === 'chase')) return 'Can\'t save while guards are after you.';
+    if (this.player.ko > 0) return 'Can\'t save while you\'re out cold.';
+    return null;
+  }
+  saveTo(slot: SlotId): boolean { if (this.saveBlocked()) return false; return writeSave(slot, this.serialize(), 'Manual save'); }
+  /** game over. Other systems (riots, hits, executions) call this with a short cause: "stabbed in the shower". */
+  die(cause: string) {
+    if (this.ended) return;
+    this.ended = true; this.flags.dead = cause;
+    const p = this.player; p.hp = 0; p.ko = 1e9; p.sleeping = false;
+    this.ui.gameOver(this, cause);
+  }
+  killPlayer(cause: string) { this.die(cause); }
 }
