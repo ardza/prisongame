@@ -63,7 +63,7 @@ function crowd(stem, { t, dur, voices = 20, effort = 0.4, shouts = 0, vel = 1, l
     const male = r() < 0.85;
     const x = voice(n, r, { pitch: (male ? 95 : 180) + r() * 60, effort: effort * (0.6 + 0.8 * r()), rate: 3.5 + r() * 2.5, busy: 0.6 + r() * 0.3 });
     const dist = r();
-    filt(x, 'lp', lp * (1 - 0.6 * dist), 0.7);
+    filt(x, 'lp', lp * 0.65 * (1 - 0.6 * dist), 0.7);
     const [gl, gr] = panGains(r() * 1.8 - 0.9);
     const g = (0.35 + 0.65 * (1 - dist)) / Math.sqrt(voices);
     for (let i = 0; i < n; i++) { L[i] += x[i] * g * gl; R[i] += x[i] * g * gr; }
@@ -72,15 +72,17 @@ function crowd(stem, { t, dur, voices = 20, effort = 0.4, shouts = 0, vel = 1, l
     const len = Math.floor((0.6 + r() * 0.8) * SR);
     const st = Math.floor(r() * Math.max(1, n - len));
     const x = voice(len, r, { pitch: 190 + r() * 160, effort: 1, shout: true });
-    filt(x, 'lp', 5000, 0.7);
+    filt(x, 'lp', 3200, 0.7);
     fadeEdges(x, 0.02, 0.08);
     const [gl, gr] = panGains(r() * 1.6 - 0.8);
-    const g = 0.55 + 0.4 * r();
+    const g = 0.3 + 0.2 * r();
     for (let i = 0; i < len && st + i < n; i++) { L[st + i] += x[i] * g * gl; R[st + i] += x[i] * g * gr; }
   }
-  filt(L, 'hp', 140, 0.7); filt(R, 'hp', 140, 0.7);
+  // Distance: no close-mic low end or air; most of what is heard is the yard's reflections.
+  filt(L, 'hp', 250, 0.7); filt(R, 'hp', 250, 0.7);
+  filt(L, 'peak', 1200, 0.8, -3); filt(R, 'peak', 1200, 0.8, -3);
   fadeEdges(L, 0.4, 0.8); fadeEdges(R, 0.4, 0.8);
-  place(stem, L, R, t, 0.9 * vel, send);
+  place(stem, L, R, t, 0.5 * vel, Math.min(1.4, send * 2));
 }
 
 const recipes = {
@@ -107,7 +109,7 @@ const recipes = {
         }
       }
       const a = Float32Array.from(x), b = Float32Array.from(x);
-      filt(a, 'bp', 340, 2.5); filt(b, 'bp', 760, 3);
+      filt(a, 'bp', 410, 2.5); filt(b, 'bp', 760, 3);
       for (let i = 0; i < n; i++) {
         const tt = i / SR;
         const e = Math.min(1, tt / 0.35) * Math.min(1, (dur - tt) / 0.5);
@@ -182,7 +184,7 @@ const recipes = {
   yard_crowd(stem, o) { crowd(stem, { ...o, dur: o.dur ?? 6, voices: 26, effort: 0.55, shouts: 4, lp: 4000, send: 0.55 }); },
   riot_crowd(stem, o) {
     const dur = o.dur ?? 6;
-    crowd(stem, { ...o, dur, voices: 32, effort: 0.95, shouts: 12, lp: 5000, send: 0.5, vel: (o.vel ?? 1) * 1.3 });
+    crowd(stem, { ...o, dur, voices: 32, effort: 0.95, shouts: 12, lp: 5000, send: 0.5, vel: (o.vel ?? 1) * 1.0 });
     const r = rng((o.seed ?? 1) + 7);
     for (let k = 0; k < 6; k++) metal(stem, { t: o.t + 0.3 + r() * (dur - 1), f: 160 + r() * 200, vel: 0.35 * (o.vel ?? 1), decay: 0.8, send: 0.5, thud: 0.6 });
     const rumble = brown(Math.floor(dur * SR), r);
@@ -262,7 +264,7 @@ const recipes = {
     saturate(v, 4);
     filt(v, 'hp', 450, 0.9); filt(v, 'lp', 2800, 0.9); filt(v, 'peak', 1500, 1.5, 5);
     fadeEdges(v, 0.003, 0.01);
-    placeMono(stem, v, t, 0.6 * vel, 0.35, 0.25);
+    placeMono(stem, v, t, 0.4 * vel, 0.35, 0.45);
   },
 
   /** Prison alarm: a wailing two-stage whoop through a horn, distant, plus a near klaxon pulse. */

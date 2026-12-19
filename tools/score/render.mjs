@@ -105,6 +105,18 @@ function eraGate(k) {
   return g;
 }
 
+function sectionMask(moods, fade) {
+  const m = new Float32Array(N);
+  for (const s of edl.sections ?? []) {
+    if (!moods.includes(s.mood)) continue;
+    for (let i = Math.max(0, Math.floor((s.start - fade) * SR)); i < Math.min(N, Math.ceil((s.end + fade) * SR)); i++) {
+      const t = i / SR;
+      m[i] = Math.max(m[i], Math.min(1, (t - (s.start - fade)) / fade, ((s.end + fade) - t) / fade));
+    }
+  }
+  return m;
+}
+
 lap('mixing buses (EQ, chorus, convolution reverb)');
 const out = {};
 for (const name of STEMS) out[name] = new Stereo(N);
@@ -124,6 +136,50 @@ eras.forEach((e, k) => {
   }
   lap(`  era ${k} done`);
 });
+// Fog sections: trim the 200-400 Hz build-up (drone harmonics, wind, foghorn) on every stem.
+{
+  const mask = sectionMask(['fog'], 0.6);
+  for (const name of STEMS) {
+    const s = out[name];
+    for (const ch of [s.L, s.R]) {
+      const b1 = new Biquad('peak', 290, 0.9, -4), b2 = new Biquad('lowshelf', 160, 0.7, -1.5);
+      for (let i = 0; i < N; i++) { const y = b2.p(b1.p(ch[i])); ch[i] += (y - ch[i]) * mask[i]; }
+    }
+  }
+}
+
+// Riot and climax: sidechain the low end (< 160 Hz) of strings, brass and FX under the taiko,
+// so the drums punch through instead of sitting in a sustained low-frequency wash.
+{
+  const mask = sectionMask(['riot', 'climax'], 0.3);
+  const perc = out.perc, lp1 = new Biquad('lp', 150, 0.707), lp2 = new Biquad('lp', 150, 0.707);
+  const env = new Float32Array(N);
+  const aA = Math.exp(-1 / (0.002 * SR)), aR = Math.exp(-1 / (0.14 * SR));
+  let e = 0;
+  for (let i = 0; i < N; i++) {
+    const x = Math.abs(lp2.p(lp1.p((perc.L[i] + perc.R[i]) * 0.5)));
+    e = x > e ? aA * e + (1 - aA) * x : aR * e + (1 - aR) * x;
+    env[i] = e;
+  }
+  const vals = [];
+  for (let i = 0; i < N; i += 64) if (mask[i] > 0.5) vals.push(env[i]);
+  vals.sort((a, b) => a - b);
+  const ref = vals.length ? vals[Math.floor(vals.length * 0.95)] : 1;
+  const DEPTH = { strings: 0.65, brass: 0.5, fx: 0.55 };
+  { let s = 0, c = 0; for (let i = 0; i < N; i += 64) if (mask[i] > 0.99) { s += Math.min(1, env[i] / ref); c++; }
+    console.log(`  sidechain: ref ${ref.toExponential(2)}, mean key ${(s / Math.max(1, c)).toFixed(2)} -> strings low end avg ${(20 * Math.log10(1 - 0.65 * s / Math.max(1, c))).toFixed(1)} dB`); }
+  for (const [name, depth] of Object.entries(DEPTH)) {
+    for (const ch of [out[name].L, out[name].R]) {
+      const c1 = new Biquad('lp', 160, 0.707), c2 = new Biquad('lp', 160, 0.707);
+      for (let i = 0; i < N; i++) {
+        const low = c2.p(c1.p(ch[i]));
+        if (mask[i] === 0) continue;
+        const g = 1 - depth * Math.min(1, env[i] / ref) * mask[i];
+        ch[i] += low * (g - 1);
+      }
+    }
+  }
+}
 for (const name of STEMS) width(out[name], BUS[name].width);
 
 // Stem balance (dB), set by ear-substitute analysis: score hits on top, SFX under the hits.

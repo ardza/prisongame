@@ -183,7 +183,8 @@ export function drum(stem, { t, f = 58, vel = 1, decay = 0.9, pan = 0, send = 0.
     const tt = i / SR;
     const bend = 1 + 1.3 * Math.exp(-tt / 0.016) + 0.12 * Math.exp(-tt / 0.12);
     p1 += TAU * f * bend / SR; p2 += TAU * f * 1.59 * bend / SR; p3 += TAU * f * 2.31 * bend / SR;
-    x[i] = Math.sin(p1) * Math.exp(-tt / (decay * 0.42))
+    // Punch: a hotter first 40 ms over a shorter body tail, so fast grooves do not smear the sub.
+    x[i] = (1 + 0.8 * Math.exp(-tt / 0.035)) * Math.sin(p1) * Math.exp(-tt / (decay * 0.34))
       + 0.35 * Math.sin(p2) * Math.exp(-tt / (decay * 0.16))
       + 0.15 * Math.sin(p3) * Math.exp(-tt / (decay * 0.07));
   }
@@ -490,3 +491,105 @@ export function crash(stem, { t, vel = 1, len = 3.5, send = 0.4 }) {
   for (const x of [a, b]) { sweep(x, 'lp', (tt) => 6000 + 10000 * Math.exp(-tt / 0.6), 0.7); fadeEdges(x, 0.001, 0.3); }
   place(stem, a, b, t, 0.22 * vel, send);
 }
+
+/**
+ * A played legato phrase on a string section: one continuous bow stream per
+ * voice instead of separate notes. Pitch glides into each new note (portamento,
+ * longer for wider leaps), the level dips briefly at each bow change with a
+ * rosin scrape, vibrato stops during the shift and blooms again after a
+ * per-note delay, and long notes swell slightly. Timing, velocity and vibrato
+ * are humanised per note by the caller-provided seed.
+ * notes: [{ t, dur, midi, vel }] (absolute times, contiguous or overlapping).
+ */
+export function legatoLine(stem, notes, o = {}) {
+  const {
+    voices = 6, detune = 8, attack = 0.14, release = 0.7, bright = 1, vib = 0.0075, pan = 0,
+    spread = 0.45, send = 0.5, seed = nextSeed(), humanize = 1, cutoffMax = 12000, bow = 1,
+  } = o;
+  if (!notes.length) return;
+  const r = rng(seed);
+  // Humanise: small timing pushes (never the first note: it stays on the hit), velocity and vibrato variation.
+  const ns = notes.map((nt, k) => ({
+    ...nt,
+    t: nt.t + (k ? (r() - 0.5) * 0.024 * humanize : 0),
+    vel: nt.vel * (1 + (r() - 0.5) * 0.14 * humanize),
+    vDelay: 0.12 + r() * 0.28 * humanize,
+    vDepth: vib * (0.75 + r() * 0.5),
+    vRate: 4.6 + r() * 1.0,
+  }));
+  const t0 = ns[0].t, tEnd = Math.max(...ns.map((x) => x.t + x.dur));
+  const n = Math.floor((tEnd - t0 + release) * SR);
+  const freq = new Float32Array(n), lev = new Float32Array(n), vamt = new Float32Array(n), vrate = new Float32Array(n), bowEnv = new Float32Array(n);
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const t = t0 + i / SR;
+    while (k + 1 < ns.length && t >= ns[k + 1].t - 0.04) k++;
+    const cur = ns[k], f1 = mtof(cur.midi);
+    let f = f1;
+    if (k > 0) {
+      const f0 = mtof(ns[k - 1].midi);
+      const leap = Math.abs(cur.midi - ns[k - 1].midi);
+      const g = 0.05 + 0.006 * Math.min(12, leap);
+      // Shift centred slightly before the note so the arrival is heard on time.
+      const u = smooth01((t - (cur.t - g * 0.6)) / g);
+      f = f0 * Math.pow(f1 / f0, u);
+    }
+    freq[i] = f;
+    // Level: per-note velocity, a gentle swell through long notes, bow-change dip.
+    const into = t - cur.t;
+    const swell = 1 + 0.12 * Math.min(1, Math.max(0, into) / Math.max(0.3, cur.dur));
+    let v = cur.vel * swell;
+    if (k > 0) v *= 1 - 0.2 * Math.exp(-Math.pow(into / 0.035, 2));
+    lev[i] = v;
+    vamt[i] = cur.vDepth * smooth01((into - cur.vDelay) / 0.5);
+    vrate[i] = cur.vRate;
+    bowEnv[i] = Math.exp(-Math.pow((into - 0.015) / 0.03, 2)) * (k > 0 ? 1 : 1.5);
+  }
+  // Smooth the level so changes sound like bow pressure, not steps.
+  { const a = 1 - Math.exp(-1 / (0.03 * SR)); let s = lev[0]; for (let i = 0; i < n; i++) { s += (lev[i] - s) * a; lev[i] = s; } }
+  // Overall envelope.
+  const A = attack * SR, H = (tEnd - t0) * SR, Rl = release * SR;
+  for (let i = 0; i < n; i++) {
+    let e = i < A ? Math.sin((i / A) * Math.PI / 2) ** 2 : 1;
+    if (i > H) { const x = Math.min(1, (i - H) / Rl); e *= (1 - x) * (1 - x); }
+    lev[i] *= e;
+  }
+  const L = new Float32Array(n), R = new Float32Array(n);
+  const vg = 1 / Math.sqrt(voices);
+  for (let v = 0; v < voices; v++) {
+    const det = Math.pow(2, ((voices > 1 ? (v / (voices - 1) - 0.5) * 2 * detune : 0) + (r() - 0.5) * 4) / 1200);
+    const lag = Math.floor(r() * 0.012 * SR); // players do not shift at exactly the same instant
+    const vph = r() * TAU, dr = 0.07 + r() * 0.2, dph = r() * TAU;
+    const [gl, gr] = panGains(pan + (voices > 1 ? (v / (voices - 1) - 0.5) * 2 * spread : 0) * (v % 2 ? 1 : -1));
+    let ph = r(), vp = vph;
+    for (let i = 0; i < n; i++) {
+      const j = Math.max(0, i - lag);
+      vp += TAU * vrate[j] / SR;
+      const ratio = det * (1 + vamt[j] * Math.sin(vp) + 0.0012 * Math.sin(TAU * dr * i / SR + dph));
+      const dt = freq[j] * ratio / SR;
+      let s = 2 * ph - 1;
+      if (ph < dt) { const x = ph / dt; s -= x + x - x * x - 1; } else if (ph > 1 - dt) { const x = (ph - 1) / dt; s -= x * x + x + x + 1; }
+      ph += dt; if (ph >= 1) ph -= 1;
+      L[i] += s * gl * vg; R[i] += s * gr * vg;
+    }
+  }
+  const fl = [new Biquad('lp', 1000, 0.6), new Biquad('lp', 1000, 0.6)], fr = [new Biquad('lp', 1000, 0.6), new Biquad('lp', 1000, 0.6)];
+  const hpL = new Biquad('hp', 60, 0.7), hpR = new Biquad('hp', 60, 0.7);
+  const vmax = Math.max(...ns.map((x) => x.vel)) * 1.15;
+  const nz = noise(n, r);
+  const bp1 = new Biquad('bp', 2500, 0.9), bp2 = new Biquad('bp', 5000, 1.2);
+  for (let i = 0; i < n; i++) {
+    if ((i & 31) === 0) {
+      const p = clamp(lev[i] / vmax, 0, 1), f0 = freq[i];
+      const fc = Math.min(cutoffMax, 500 + f0 * 1.5 + 5600 * bright * (0.35 + 0.65 * p) * p);
+      fl[0].set('lp', fc, 0.6); fl[1].set('lp', fc * 1.2, 0.6); fr[0].set('lp', fc, 0.6); fr[1].set('lp', fc * 1.2, 0.6);
+      if ((i & 2047) === 0) { hpL.set('hp', Math.max(30, f0 * 0.6), 0.7); hpR.set('hp', Math.max(30, f0 * 0.6), 0.7); }
+    }
+    const x = (bp1.p(nz[i]) + 0.5 * bp2.p(nz[i])) * (0.06 * bowEnv[i] + 0.01) * bow * lev[i];
+    L[i] = hpL.p(fl[1].p(fl[0].p(L[i]))) * lev[i] + x;
+    R[i] = hpR.p(fr[1].p(fr[0].p(R[i]))) * lev[i] + x * 0.8;
+  }
+  fadeEdges(L, 0.002, 0.02); fadeEdges(R, 0.002, 0.02);
+  place(stem, L, R, t0, 0.5, send);
+}
+function smooth01(x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }

@@ -9,7 +9,7 @@
 import { SR, mtof, rng } from './dsp.mjs';
 import {
   stringNote, braam, drum, taikoEnsemble, tick, heartbeat, piano, subDrop, riser, whoosh,
-  metal, reverseSwell, cymbalSource, wind, shaker, crash,
+  metal, reverseSwell, cymbalSource, wind, shaker, crash, legatoLine,
 } from './instruments.mjs';
 
 export const MOTIF = { notes: [0, 7, 8, 5, 7], rhythm: [1.5, 0.5, 1.5, 0.5, 4] };
@@ -159,6 +159,23 @@ export function compose(edl, era, halls) {
 
   /** Play a motif (MOTIF/ANSWER shape) from time t on a string section or piano. */
   function motif(t, base, shape, inst, opt = {}) {
+    if (inst !== 'piano') {
+      // Strings: one played legato phrase (glides, bow changes, humanised).
+      const notes = [];
+      let tt = t;
+      shape.notes.forEach((off, i) => {
+        const d = shape.rhythm[i] * beat * (opt.stretch ?? 1);
+        const until = Math.min(opt.until ?? 1e9, ...silences.filter((w) => w.t > t).map((w) => w.t));
+        if (tt < until - 0.05) notes.push({ t: tt, dur: Math.min(d, until - tt) + (i === shape.notes.length - 1 ? 0 : 0.03), midi: base + off, vel: (opt.vel ?? 0.6) * (i === 4 ? 0.95 : 1) });
+        tt += d;
+      });
+      if (notes.length) legatoLine(era(t).strings, notes, {
+        voices: opt.voices ?? 6, detune: opt.detune ?? 8, attack: opt.attack ?? 0.14, release: opt.release ?? 0.6,
+        vib: opt.vib ?? 0.007, bright: opt.bright ?? 1.15, send: opt.send ?? 0.5, pan: opt.pan ?? 0, spread: 0.45,
+        seed: Math.floor(t * 1000) + base,
+      });
+      return;
+    }
     let tt = t;
     shape.notes.forEach((off, i) => {
       const d = shape.rhythm[i] * beat * (opt.stretch ?? 1);
@@ -292,8 +309,8 @@ export function compose(edl, era, halls) {
         if (silenced(g.t)) continue;
         const p = Math.round(g.pos * 4) / 4;
         if (p === 0 || p === 2) taikoEnsemble(era(g.t).perc, { t: g.t, f: 46, vel: 1.05, count: 3 });
-        else if (p % 0.5 === 0) drum(era(g.t).perc, { t: g.t, f: 60, vel: 0.62, decay: 0.7, pan: p % 1 ? 0.35 : -0.35 });
-        if (p >= 3) drum(era(g.t).perc, { t: g.t, f: 140 - 12 * (p % 1) * 4, vel: 0.45, decay: 0.3, pan: (p * 4) % 2 ? 0.5 : -0.5 });
+        else if (p % 0.5 === 0) drum(era(g.t).perc, { t: g.t, f: 60, vel: 0.58, decay: 0.45, pan: p % 1 ? 0.35 : -0.35 });
+        if (p >= 3) drum(era(g.t).perc, { t: g.t, f: 140 - 12 * (p % 1) * 4, vel: 0.32, decay: 0.3, pan: (p * 4) % 2 ? 0.5 : -0.5 });
         if (p === 1 || p === 3) metal(era(g.t).fx, { t: g.t, f: 290, vel: 0.45, decay: 0.7, send: 0.4, bright: 0.7, thud: 0.3 });
         if (p === 0) braam(era(g.t).brass, { t: g.t, root: at(CH[chordAt(g.t + 0.01)][0], 26), vel: 0.95, dur: bar * 0.9 });
         if (p === 0) crash(era(g.t).perc, { t: g.t, vel: 0.9 });
@@ -326,7 +343,7 @@ export function compose(edl, era, halls) {
           continue;
         }
         if (p === 0 || p === 2) taikoEnsemble(era(g.t).perc, { t: g.t, f: 48, vel: 0.95, count: 3 });
-        else if (p % 0.5 === 0) drum(era(g.t).perc, { t: g.t, f: 62, vel: 0.6 + 0.2 * u, decay: 0.65, pan: p % 1 ? 0.35 : -0.35 });
+        else if (p % 0.5 === 0) drum(era(g.t).perc, { t: g.t, f: 62, vel: 0.58 + 0.2 * u, decay: 0.45, pan: p % 1 ? 0.35 : -0.35 });
         else drum(era(g.t).perc, { t: g.t, f: 150, vel: 0.28 + 0.3 * u, decay: 0.25, pan: (p * 4) % 2 ? 0.5 : -0.5 });
         if (p === 0 && g.bar === firstBar(s)) braam(era(g.t).brass, { t: g.t, root: 26, vel: 0.85, dur: bar });
         if (p === 0) crash(era(g.t).perc, { t: g.t, vel: 0.75 });
