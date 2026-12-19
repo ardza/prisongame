@@ -24,6 +24,10 @@
  * about 120 ms (sfx.stopIntro()). The stinger option is picked in the sound
  * lab's intro section ("intro" in the exported picks); default D.
  *
+ * The AudioContext belongs to the shared mixer (src/audio/mixer.ts); UI
+ * sounds play into its "sfx" bus, whose gain is the Sound effects slider
+ * (sfx.setVolume forwards to mixer.setVolume('sfx', v)).
+ *
  * Browsers only allow audio after a user gesture. `sfx.unlock()` is attached
  * to the first pointerdown / keydown / gamepad-driven key event automatically
  * by `sfx.installUnlock()`; calls to `play()` before that are ignored silently.
@@ -33,6 +37,7 @@ import {
   INTRO_CUES, INTRO_STINGERS, INTRO_TIMELINE, INTRO_LENGTH, renderIntroCue,
   type SfxEvent, type SfxVariant, type IntroCue,
 } from './sfxRecipes';
+import { mixer } from '../audio/mixer';
 
 export { EVENTS, FAMILIES, RECIPES, VARIANTS, INTRO_CUES, INTRO_STINGERS, INTRO_TIMELINE, INTRO_LENGTH };
 export type { SfxEvent, SfxVariant, IntroCue };
@@ -54,24 +59,27 @@ const MIN_GAP: Partial<Record<SfxEvent, number>> = { hover: 0.035, type: 0.025, 
 
 class Sfx {
   private ctx: AudioContext | null = null;
+  /** Unity-gain node into the mixer's sfx bus; used for mute. */
   private master: GainNode | null = null;
   private volume = DEFAULT_SFX_VOLUME;
   private muted = false;
   private picks: Record<SfxEvent, SfxVariant> = { ...DEFAULT_PICKS };
   private last = new Map<SfxEvent, number>();
 
+  /** Pick up the mixer's context (created by whoever unlocked audio first). */
+  private attach(): void {
+    const ctx = mixer.ctx(), bus = mixer.bus('sfx');
+    if (!ctx || !bus || this.ctx === ctx) return;
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 1;
+    this.master.connect(bus);
+  }
+
   /** Create / resume the AudioContext. Must run inside a user gesture the first time. */
   unlock(): void {
-    if (!this.ctx) {
-      const AC: typeof AudioContext | undefined =
-        (globalThis as any).AudioContext ?? (globalThis as any).webkitAudioContext;
-      if (!AC) return;
-      this.ctx = new AC({ latencyHint: 'interactive' });
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : this.volume * this.volume;
-      this.master.connect(this.ctx.destination);
-    }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    mixer.unlock();
+    this.attach();
   }
 
   /**
@@ -81,9 +89,7 @@ class Sfx {
    * "AudioContext was not allowed to start" warning is logged.
    */
   tryAutoUnlock(): void {
-    const nav = (globalThis as any).navigator;
-    const electron = /Electron\//.test(nav?.userAgent ?? '');
-    if (electron || nav?.userActivation?.hasBeenActive) this.unlock();
+    if (mixer.canAutoStart()) this.unlock();
   }
 
   /** Attach one-shot listeners that unlock audio on the first user interaction. */
@@ -99,6 +105,7 @@ class Sfx {
 
   /** Play a UI sound. `variant` overrides the picked family for this one call. */
   play(event: SfxEvent, variant?: SfxVariant): void {
+    this.attach();
     const ctx = this.ctx;
     if (!ctx || !this.master || this.muted || this.volume <= 0) return;
     if (ctx.state !== 'running') { void ctx.resume(); return; }
@@ -119,6 +126,7 @@ class Sfx {
    * audio is not running (plain browser, no gesture yet).
    */
   introCue(name: IntroCue, variant?: SfxVariant): void {
+    this.attach();
     const ctx = this.ctx;
     if (!ctx || !this.master || this.muted || this.volume <= 0) return;
     if (ctx.state !== 'running') { void ctx.resume(); return; }
@@ -144,9 +152,8 @@ class Sfx {
   /** 0..1, mapped with a gentle curve so the slider feels even. */
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
-    if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume * this.volume, this.ctx.currentTime, 0.015);
-    }
+    mixer.setVolume('sfx', this.volume);
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.015);
   }
   getVolume(): number { return this.volume; }
 

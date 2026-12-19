@@ -1,5 +1,6 @@
-// Inlines src/core/sfxRecipes.ts into soundlab/index.html so the standalone
-// sound board and the game always share the exact same synth recipes.
+// Inlines src/core/sfxRecipes.ts (as window.GreywaterSfx) and
+// src/audio/musicRecipes.ts (as window.GreywaterMusic) into soundlab/index.html
+// so the standalone sound board and the game always share the exact same code.
 //
 //   node scripts/build-soundlab.mjs          rewrite the inlined block
 //   node scripts/build-soundlab.mjs --check  exit 1 if the lab is out of date
@@ -15,6 +16,18 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const labPath = resolve(root, 'soundlab/index.html');
 const START = '/* @@SFX_RECIPES_START (generated from src/core/sfxRecipes.ts by scripts/build-soundlab.mjs; do not edit) */';
 const END = '/* @@SFX_RECIPES_END */';
+
+const MSTART = '/* @@MUSIC_RECIPES_START (generated from src/audio/musicRecipes.ts by scripts/build-soundlab.mjs; do not edit) */';
+const MEND = '/* @@MUSIC_RECIPES_END */';
+const mjs = (await build({
+  entryPoints: [resolve(root, 'src/audio/musicRecipes.ts')],
+  bundle: true,
+  format: 'iife',
+  globalName: 'GreywaterMusic',
+  target: 'es2020',
+  write: false,
+  legalComments: 'none',
+})).outputFiles[0].text.trim();
 
 const out = await build({
   entryPoints: [resolve(root, 'src/core/sfxRecipes.ts')],
@@ -42,12 +55,15 @@ const html = readFileSync(labPath, 'utf8');
 const a = html.indexOf(START);
 const b = html.indexOf(END);
 if (a < 0 || b < 0) throw new Error('markers not found in soundlab/index.html');
-const next = html.slice(0, a) + START + '\n' + js + '\n' + html.slice(b);
+let next = html.slice(0, a) + START + '\n' + js + '\n' + html.slice(b);
+const ma = next.indexOf(MSTART), mb = next.indexOf(MEND);
+if (ma < 0 || mb < 0) throw new Error('music markers not found in soundlab/index.html');
+next = next.slice(0, ma) + MSTART + '\n' + mjs + '\n' + next.slice(mb);
 
 if (process.argv.includes('--check')) {
   if (next !== html) { console.error('soundlab/index.html is out of date: run node scripts/build-soundlab.mjs'); process.exit(1); }
   console.log('soundlab in sync');
 } else {
   writeFileSync(labPath, next);
-  console.log(`soundlab/index.html updated (${js.length} bytes of recipes)`);
+  console.log(`soundlab/index.html updated (${js.length} bytes of UI recipes, ${mjs.length} bytes of music and ambience)`);
 }

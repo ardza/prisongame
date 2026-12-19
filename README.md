@@ -7,7 +7,14 @@ An original top-down prison story game for PC. Escape the island prison — or s
 - `npm run dev` — play in the browser at http://localhost:5173
 - `npm run build` — production build into `dist/`
 
-Desktop (PC) packaging with Electron is planned (`electron/`). Sound comes in a later phase.
+Desktop (PC) packaging with Electron is planned (`electron/`).
+
+## Sound
+Everything is synthesised at runtime; no audio files ship. `src/audio/mixer.ts` owns the one AudioContext and its buses
+(master, music, ambience, sfx; one slider each in Settings). `src/audio/musicRecipes.ts` holds the music (D minor menu theme
+on the trailer motif, pause variant, tension stem, chapter motif, game-over sting, endings) and the ambience beds, which follow
+the player's area, the clock, the weather and riots. UI sounds live in `src/core/sfxRecipes.ts`. Hear all of it in the sound lab
+(`soundlab/index.html`, rebuilt by `npm run soundlab`); `scripts/music-render.mjs` renders WAVs and prints loudness.
 
 ## Controls
 WASD move · Shift run · E interact · Space punch · 1–8 use item · I inventory/crafting · J journal · M map · Esc pause · mouse wheel zoom

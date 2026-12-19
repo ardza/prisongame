@@ -13,7 +13,10 @@ import { pt } from './ui/glyphs';
 import { setProfanityFilter, clean } from './core/profanity';
 import { sfx, DEFAULT_SFX_VOLUME } from './core/sfx';
 import { installUISound } from './ui/uisound';
-import { playStudioIntro, shouldPlayStudioIntro, introSettingRow } from './ui/intro';
+import { playStudioIntro, shouldPlayStudioIntro, introSettingRow, onCue } from './ui/intro';
+import { mixer, DEFAULT_VOLUMES } from './audio/mixer';
+import { music } from './audio/music';
+import { ambience } from './audio/ambience';
 
 const ui = document.getElementById('ui')!;
 const bgCanvas = document.getElementById('bg') as HTMLCanvasElement;
@@ -24,8 +27,17 @@ const saveSettings = () => localStorage.setItem('greywater_settings', JSON.strin
 if (typeof settings.profanityFilter !== 'boolean') settings.profanityFilter = false; // OFF by default
 setProfanityFilter(settings.profanityFilter);
 if (typeof settings.sfxVolume !== 'number') settings.sfxVolume = DEFAULT_SFX_VOLUME;
+for (const k of ['master', 'music', 'ambience'] as const) {
+  const key = `${k}Volume`;
+  if (typeof settings[key] !== 'number') settings[key] = DEFAULT_VOLUMES[k];
+  mixer.setVolume(k, settings[key]);
+}
 sfx.setVolume(settings.sfxVolume);
-installUISound(); (window as any).__sfx = sfx; // test hook
+installUISound(); (window as any).__sfx = sfx; (window as any).__audio = { mixer, music, ambience }; // test hooks
+mixer.installUnlock();
+music.prepare(); // renders the theme's instruments off the main thread while the studio intro plays
+// the menu theme rises under the end of the studio intro (or at once if it is skipped)
+onCue((c, info) => { if (c === 'clear' || (c === 'end' && info.skipped)) music.menu(); });
 const ADVISORY_KEY = 'greywater_advisory_seen';
 
 let bg: MenuBackground | null = null;
@@ -40,6 +52,7 @@ function showBG(variant: 'menu' | 'ferry' = 'menu') {
 function mainMenu() {
   ui.innerHTML = '';
   showBG('menu');
+  music.menu(); ambience.prewarm();
   const last = latestSave();
   const hasSave = !!last;
   const m = el('div', 'menu');
@@ -66,6 +79,9 @@ function settingsPanel(back: () => void) {
   p.innerHTML = `<h2>Settings</h2>
     <div class="settings-row"><span>Camera zoom</span><input type="range" min="1.25" max="3.5" step="0.25" value="${settings.zoom}" id="zoom"></div>
     <div class="settings-row"><span>Fullscreen</span><button class="btn" id="fs">Toggle</button></div>
+    <div class="settings-row"><span>Master volume</span><input type="range" min="0" max="1" step="0.05" value="${settings.masterVolume}" id="mastervol"></div>
+    <div class="settings-row"><span>Music</span><input type="range" min="0" max="1" step="0.05" value="${settings.musicVolume}" id="musicvol"></div>
+    <div class="settings-row"><span>Ambience</span><input type="range" min="0" max="1" step="0.05" value="${settings.ambienceVolume}" id="ambvol"></div>
     <div class="settings-row"><span>Sound effects</span><input type="range" min="0" max="1" step="0.05" value="${settings.sfxVolume}" id="sfxvol"></div>
     <div class="settings-row"><span>Profanity filter <small style="display:block;color:var(--ink-dim);font-size:12px;letter-spacing:0">Masks swearing and slurs in everything you read</small></span><button class="btn" id="prof">${settings.profanityFilter ? 'On' : 'Off'}</button></div>
     <div class="settings-row"><span>Content advisory</span><button class="btn" id="adv">View</button></div>
@@ -75,6 +91,9 @@ function settingsPanel(back: () => void) {
   p.querySelector('#del')!.parentElement!.before(introSettingRow(settings, saveSettings));
   p.querySelector('#done')!.parentElement!.before(padSettingsRows(saveSettings));
   (p.querySelector('#sfxvol') as HTMLInputElement).oninput = (e) => { settings.sfxVolume = parseFloat((e.target as HTMLInputElement).value); sfx.setVolume(settings.sfxVolume); saveSettings(); };
+  for (const [id, k] of [['mastervol', 'master'], ['musicvol', 'music'], ['ambvol', 'ambience']] as const) {
+    (p.querySelector(`#${id}`) as HTMLInputElement).oninput = (e) => { const v = parseFloat((e.target as HTMLInputElement).value); settings[`${k}Volume`] = v; mixer.setVolume(k, v); saveSettings(); };
+  }
   (p.querySelector('#zoom') as HTMLInputElement).oninput = (e) => { settings.zoom = parseFloat((e.target as HTMLInputElement).value); saveSettings(); if (running) running.renderer.cam.zoom = settings.zoom; };
   const prof = p.querySelector('#prof') as HTMLButtonElement;
   prof.addEventListener('click', () => { settings.profanityFilter = !settings.profanityFilter; prof.textContent = settings.profanityFilter ? 'On' : 'Off'; setProfanityFilter(settings.profanityFilter); saveSettings(); });
@@ -146,6 +165,13 @@ function startGame(profile: Profile, save?: any) {
   bg?.stop(); bg = null;
   bgCanvas.style.display = 'none'; gameCanvas.style.display = 'block';
   const hud = new HUD(ui);
+  // music hooks on the HUD's story beats (pause menu, chapters, death, endings)
+  let pauseModal: HTMLElement | null = null;
+  const hp = hud.pause.bind(hud); hud.pause = (g, s) => { hp(g, s); pauseModal = hud.modal; };
+  const hc = hud.chapter.bind(hud); hud.chapter = (n, t, s) => { hc(n, t, s); music.chapter(n); };
+  const hg = hud.gameOver.bind(hud); hud.gameOver = (g, c) => { hg(g, c); ambience.stop(); music.gameOver(); };
+  const he = hud.ending.bind(hud); hud.ending = (g, id) => { he(g, id); music.ending(id); };
+  music.enterGame(); ambience.start();
   const game = new Game(profile, hud, save);
   hud.game = game;
   hud.onClose = () => { input.clear(); padSwallow(); };
@@ -173,13 +199,15 @@ function startGame(profile: Profile, save?: any) {
     else if (hud.modal && input.hit('escape') && !hud.modal.querySelector('.card')) hud.closeModal();
     if (input.wheel) { renderer.cam.zoom = Math.max(1.25, Math.min(3.5, renderer.cam.zoom - input.wheel * 0.25)); settings.zoom = renderer.cam.zoom; saveSettings(); }
     game.update(dt, input);
+    const paused = !!pauseModal && hud.modal === pauseModal;
+    mixer.duck(paused); music.update(game, dt, paused); ambience.update(game, dt);
     renderer.render(game, dt);
     if (!game.ended) hud.update(game);
     input.endFrame();
     if (running) running.raf = requestAnimationFrame(frame);
   };
   running = { game, hud, renderer, raf: requestAnimationFrame(frame) };
-  const stop = () => { if (running) { cancelAnimationFrame(running.raf); running.hud.destroy(); running = null; } };
+  const stop = () => { if (running) { cancelAnimationFrame(running.raf); running.hud.destroy(); running = null; } mixer.duck(false); ambience.stop(); music.leaveGame(); };
   if (!save) {
     game.scene.play(arrivalScene(game, () => {
       hud.chapter(1, 'Fresh Fish', 'Every man is new once. The rock makes sure it\'s only once.');
@@ -190,5 +218,5 @@ function startGame(profile: Profile, save?: any) {
   (window as any).__game = game; (window as any).__renderer = renderer; (window as any).__sfx = sfx; // test hooks (Playwright perf / screenshots)
 }
 
-const boot = () => { mainMenu(); if (!localStorage.getItem(ADVISORY_KEY)) advisory(() => {}); };
+const boot = () => { mixer.tryAutoUnlock(); mainMenu(); if (!localStorage.getItem(ADVISORY_KEY)) advisory(() => {}); };
 if (shouldPlayStudioIntro(settings)) playStudioIntro(document.body).then(boot); else boot();
