@@ -61,7 +61,7 @@ export const POP = {
   returnChance: 0.4,          // an arrival is a returning prisoner (if someone has been out 4+ days)
   gangShare: 0.37,            // crews stay a minority: about 35–40% of inmates
   lifers: 0.22,               // share of generic inmates with no release date
-  sentence: [4, 240],         // days left for the rest (≈ one release every week or two)
+  sentence: [20, 480],        // days left for the rest: ~one release every 10 days on average, matching the fresh-arrival rate so the count holds near target
   koDeath: 0.008,             // chance a knockout kills (plus frailty)
   koDeathFrail: 0.05,
   koDeathAgain: 0.06,         // second knockout the same day ("beaten while already hurt")

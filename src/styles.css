@@ -97,13 +97,13 @@ button { font-family: var(--head); cursor: pointer; }
 .clock .pbar { height: 3px; background: rgba(255,255,255,.08); margin-top: 6px; }
 .clock .pbar i { display: block; height: 100%; background: var(--amber); }
 .clock .sentence { font-size: 12px; color: var(--ink-dim); margin-top: 7px; font-family: var(--type); }
-.vitals { position: absolute; top: 152px; left: 16px; background: var(--panel); border: 1px solid var(--line); padding: 10px 12px 8px; width: auto; border-radius: 2px; }
+.vitals { position: absolute; top: 12px; left: 12px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--amber); padding: 7px 10px 6px; border-radius: 2px; width: 206px; }
 .dials { display: flex; gap: 4px; }
-.dial { position: relative; width: 46px; text-align: center; font-family: var(--head); }
-.dial svg { width: 46px; height: 46px; display: block; }
+.dial { position: relative; width: 36px; text-align: center; font-family: var(--head); }
+.dial svg { width: 34px; height: 34px; display: block; margin: 0 auto; }
 .dial .trk { fill: rgba(0,0,0,.35); stroke: rgba(255,255,255,.08); stroke-width: 4; }
 .dial .val { fill: none; stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset .4s, stroke .4s; }
-.dial b { display: block; margin-top: 2px; font-weight: 400; font-size: 13px; line-height: 1; color: var(--ink); letter-spacing: .04em; }
+.dial b { display: block; margin-top: 1px; font-weight: 400; font-size: 11px; line-height: 1; color: var(--ink); letter-spacing: .04em; }
 .dial span { display: block; margin-top: 2px; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-faint); }
 .dial.low svg { animation: dialpulse 1s ease-in-out infinite; }
 @keyframes dialpulse { 50% { filter: drop-shadow(0 0 5px rgba(212,80,63,.8)); } }
@@ -123,8 +123,8 @@ button { font-family: var(--head); cursor: pointer; }
 .bar .tr { height: 6px; background: rgba(255,255,255,.07); border-radius: 3px; overflow: hidden; }
 .bar .tr i { display: block; height: 100%; border-radius: 3px; transition: width .3s; }
 .bar b { font-weight: 400; color: var(--ink); text-align: right; }
-.money { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-family: var(--head); letter-spacing: .06em; font-size: 14px; }
-.money .stats { color: var(--ink-dim); font-size: 12px; }
+.money { display: flex; justify-content: space-between; align-items: center; margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); font-family: var(--head); letter-spacing: .06em; font-size: 14px; }
+.money .stats { color: var(--ink-dim); font-size: 11px; }
 .cash-ico { display: inline-block; width: 22px; height: 22px; margin: -4px 4px -5px 0; vertical-align: baseline; background: var(--cash-ico) center / contain no-repeat; }
 .money .cash-ico { margin-left: -2px; }
 .objectives { position: absolute; top: 16px; right: 16px; width: 330px; background: linear-gradient(90deg, rgba(14,18,22,0), var(--panel) 25%); padding: 12px 16px 12px 40px; text-align: right; }
@@ -250,3 +250,26 @@ button { font-family: var(--head); cursor: pointer; }
 .go-btns { display: flex; flex-direction: column; gap: 10px; max-width: 460px; opacity: 0; animation: fadein 1s 2.6s forwards; }
 .go-btns .btn { text-align: left; padding: 12px 16px; }
 .go-btns .btn.primary small { color: inherit; opacity: .7; }
+
+/* ───────── compact HUD (clock + needs in one card) and the Missions dropdown ───────── */
+.clock { display: none; }
+.vitals .hrow { display: flex; align-items: center; gap: 10px; }
+.vitals .time { font-family: var(--head); font-size: 24px; font-weight: 500; line-height: 1; letter-spacing: .04em; }
+.vitals .when { line-height: 1.15; }
+.vitals .day { font-family: var(--head); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-dim); }
+.vitals .period { font-family: var(--head); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--amber); }
+.vitals .pbar { height: 2px; background: rgba(255,255,255,.08); margin: 5px 0 6px; }
+.vitals .pbar i { display: block; height: 100%; background: var(--amber); }
+.vitals .dials { justify-content: space-between; gap: 2px; }
+.objectives { top: 12px; right: 12px; width: auto; min-width: 0; max-width: 330px; padding: 0; background: none; text-align: left; }
+.objectives .mbar { display: flex; align-items: center; gap: 10px; justify-content: flex-end; background: var(--panel); border: 1px solid var(--line); border-right: 3px solid var(--amber); padding: 6px 10px; font-family: var(--head); letter-spacing: .14em; text-transform: uppercase; font-size: 12px; cursor: pointer; }
+.objectives .mbar b { font-weight: 500; color: var(--ink); }
+.objectives .mkey { color: var(--ink-dim); font-size: 11px; letter-spacing: .06em; }
+.objectives .mnew { color: var(--amber); letter-spacing: .04em; text-transform: none; font-size: 13px; max-width: 210px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.objectives.flash .mbar { animation: mflash 1.2s ease-in-out 2; }
+@keyframes mflash { 50% { border-color: var(--amber); box-shadow: 0 0 14px rgba(224,164,58,.35); } }
+.objectives .mlist { background: var(--panel); border: 1px solid var(--line); border-top: none; padding: 10px 14px 12px; width: 310px; margin-left: auto; text-align: right; }
+.objectives .mlist .ch { font-size: 11px; margin-bottom: 6px; }
+.vitals .when { white-space: nowrap; overflow: hidden; min-width: 0; }
+.vitals .period { overflow: hidden; text-overflow: ellipsis; }
+.objectives .mkey kbd { display: inline-block; min-width: 16px; padding: 0 4px; border: 1px solid var(--ink-faint); border-radius: 3px; font-family: var(--body, sans-serif); font-size: 10px; line-height: 15px; text-align: center; color: var(--ink); }

@@ -89,8 +89,8 @@ export const glyph = (a: keyof typeof ACTIONS | string) => pt(...(ACTIONS[a] || 
 /** Bottom-left controls hint for gameplay. */
 export function controlsHint() {
   return pt(
-    '<b>WASD</b> move · <b>Shift</b> run · <b>E</b> interact · <b>Space</b> punch · <b>1-8</b> use item<br><b>I</b> inventory & crafting · <b>J</b> journal · <b>M</b> map · <b>Esc</b> pause · <b>Wheel</b> zoom',
-    '{ls} move · {R2} run · {cross} interact · {square} punch · {L1}{R1} pick item · {dup} use it<br>{triangle} inventory & crafting · {create} journal · {touchpad} map · {options} pause · {rs} zoom',
+    '<b>WASD</b> move · <b>Shift</b> run · <b>E</b> interact · <b>Space</b> punch · <b>1-8</b> use item<br><b>I</b> inventory & crafting · <b>J</b> journal · <b>M</b> map · <b>O</b> missions · <b>Esc</b> pause · <b>Wheel</b> zoom',
+    '{ls} move · {R2} run · {cross} interact · {square} punch · {L1}{R1} pick item · {dup} use it<br>{triangle} inventory & crafting · {create} journal · {touchpad} map · {ddown} missions · {options} pause · {rs} zoom',
   );
 }
 

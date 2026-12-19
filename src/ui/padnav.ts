@@ -395,7 +395,8 @@ function gameplay(dt: number, r: { game: any; hud: any; renderer: any }) {
   if (pads.hit(B.NORTH)) P.add('i');
   if (pads.hit(B.START)) P.add('escape');
   if (pads.hit(B.SELECT)) P.add('j');
-  if (pads.hit(B.TOUCHPAD) || pads.hit(B.DOWN)) P.add('m');
+  if (pads.hit(B.TOUCHPAD)) P.add('m');
+  if (pads.hit(B.DOWN)) P.add('o'); // D-pad down toggles the Missions dropdown
   if (pads.hit(B.EAST)) {
     if (g.scene?.active) P.add('escape'); // skip cutscene
     else if (g.player?.sleeping) P.add('e'); // wake

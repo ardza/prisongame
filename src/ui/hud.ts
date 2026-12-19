@@ -36,6 +36,9 @@ export class HUD implements UIHooks {
   onQuit: () => void = () => {};
   onLoad: (slot: SlotId) => void = () => {};
   private lastHot = '';
+  missionsOpen = false;
+  private lastGoal = '';
+  private goalFlash = 0;
   private busyTimer = 0;
   private dlgKeys: ((k: string) => void) | null = null;
 
@@ -44,7 +47,9 @@ export class HUD implements UIHooks {
     document.documentElement.style.setProperty('--cash-ico', `url(${cashIcon()})`);
     this.hud = el('div', 'hud');
     this.keys.innerHTML = controlsHint();
-    this.hud.append(this.sleepfx, this.clock, this.vitals, this.objectives, this.heat, this.hotbar, this.prompt, this.notes, this.busyEl, this.keys);
+    this.objectives.classList.add('clickable');
+    this.objectives.addEventListener('click', () => this.toggleMissions());
+    this.hud.append(this.sleepfx, this.vitals, this.objectives, this.heat, this.hotbar, this.prompt, this.notes, this.busyEl, this.keys);
     root.appendChild(this.hud);
     window.addEventListener('keydown', (e) => { if (this.dlgKeys) this.dlgKeys(e.key); });
   }
@@ -55,14 +60,15 @@ export class HUD implements UIHooks {
     const t = g.time % 1440;
     const p = g.period;
     const pct = ((t - p.from) / (p.to - p.from)) * 100;
-    this.clock.innerHTML = `<div class="day">${DAYS[g.day % 7]} · Day ${g.day}</div><div class="time">${fmtTime(t)}</div><div class="period">${p.name}</div><div class="pbar"><i style="width:${pct}%"></i></div><div class="sentence">Release in ${g.sentence} days · ${g.player.job ? 'Job: ' + g.player.job : 'Unemployed'}</div>`;
     const lowc = (v: number, c: string) => (v < 25 ? '#d4503f' : c);
-    this.vitals.innerHTML = `<div class="dials">${dial('Health', g.player.hp, lowc(g.player.hp, '#c75b5b'), ICON.health)}${dial('Hunger', g.needs.hunger, lowc(g.needs.hunger, '#d9a24a'), ICON.hunger)}${dial('Energy', g.needs.energy, lowc(g.needs.energy, '#6fa6c9'), ICON.energy)}${dial('Hygiene', g.needs.hygiene, lowc(g.needs.hygiene, '#7fbfb0'), ICON.hygiene)}${dial('Mood', g.needs.mood, lowc(g.needs.mood, '#b38fd6'), ICON.mood)}</div>`
-      + `<div class="money"><span><i class="cash-ico"></i>$${g.money}</span><span class="stats">${pt('<kbd>C</kbd>', '{create}')} inmate file</span></div>`;
+    const sent = g.sentence > 0 ? `${g.sentence}d left` : 'Release due';
+    this.vitals.innerHTML = `<div class="hrow"><div class="time">${fmtTime(t)}</div><div class="when"><div class="day">${DAYS[g.day % 7].slice(0, 3)} · Day ${g.day}</div><div class="period">${p.name}</div></div></div><div class="pbar"><i style="width:${pct}%"></i></div>`
+      + `<div class="dials">${dial('Health', g.player.hp, lowc(g.player.hp, '#c75b5b'), ICON.health)}${dial('Hunger', g.needs.hunger, lowc(g.needs.hunger, '#d9a24a'), ICON.hunger)}${dial('Energy', g.needs.energy, lowc(g.needs.energy, '#6fa6c9'), ICON.energy)}${dial('Hygiene', g.needs.hygiene, lowc(g.needs.hygiene, '#7fbfb0'), ICON.hygiene)}${dial('Mood', g.needs.mood, lowc(g.needs.mood, '#b38fd6'), ICON.mood)}</div>`
+      + `<div class="money"><span><i class="cash-ico"></i>$${g.money}</span><span class="stats">${sent} · ${pt('<kbd>C</kbd>', '{create}')} file</span></div>`;
     this.heat.innerHTML = g.heat > 1 ? `<span style="color:${g.heat > 50 ? '#d4503f' : '#e0a43a'}">Guard heat</span><div class="tr"><i style="width:${g.heat}%"></i></div>` : '';
     // objectives
     const ch = CHAPTERS.find((c) => c.n === g.flags.ch)!;
-    let oh = `<div class="ch">Chapter ${ch.n}</div><div class="cht">${ch.title}</div>`;
+    let oh = `<div class="ch">Chapter ${ch.n} · ${ch.title}</div>`;
     for (const o of ch.objectives) {
       if (o.hidden && o.hidden(g)) continue;
       const done = o.done(g);
@@ -76,7 +82,15 @@ export class HUD implements UIHooks {
     const L = g.dayLog, tt = g.time % 1440, ck = (ok: boolean, due: boolean, s: string) => `<i class="${ok ? 'ok' : due ? 'miss' : ''}">${ok ? '✓' : due ? '✗' : '○'} ${s}</i>`;
     oh += `<div class="today"><b>Good day</b>${ck(L.morning, tt > 395, 'count')}${g.player.job ? ck(L.worked, tt >= 720, 'shift') : ''}${ck(L.clean, !L.clean, 'clean')}${ck(L.evening, false, 'count')}</div>`;
     if (g.flags.ch === 1 && g.day === 1) oh += `<div class="obj opt">You can also just serve your time — each good day takes 3 days off your sentence.</div>`;
-    if (this.objectives.innerHTML !== oh) this.objectives.innerHTML = oh;
+    // collapsed by default: a small MISSIONS bar. A new goal flashes on the bar for a few seconds.
+    const goalTxt = tg ? tg.label : '';
+    if (goalTxt && goalTxt !== this.lastGoal) this.goalFlash = performance.now() + 6000;
+    this.lastGoal = goalTxt;
+    const bar = `<div class="mbar"><b>Missions</b>${!this.missionsOpen && this.goalFlash > performance.now() && goalTxt ? `<span class="mnew">➜ ${goalTxt}</span>` : ''}<span class="mkey">${pt('<kbd>O</kbd>', '{ddown}')} ${this.missionsOpen ? '▴' : '▾'}</span></div>`;
+    const full = bar + (this.missionsOpen ? `<div class="mlist">${oh}</div>` : '');
+    this.objectives.classList.toggle('open', this.missionsOpen);
+    this.objectives.classList.toggle('flash', !this.missionsOpen && this.goalFlash > performance.now());
+    if (this.objectives.innerHTML !== full) this.objectives.innerHTML = full;
     // hotbar
     const key = g.inv.join(',') + g.disguised;
     if (key !== this.lastHot) {
@@ -97,6 +111,8 @@ export class HUD implements UIHooks {
     riotHud(this, g);
     yardFrame(this, g);
   }
+
+  toggleMissions() { this.missionsOpen = !this.missionsOpen; }
 
   // ───────── hooks ─────────
   notify(msg: string, kind: Notice = 'info') {
@@ -463,7 +479,7 @@ function dial(name: string, v: number, col: string, icon: string) {
   return `<div class="dial${val < 25 ? ' low' : ''}" title="${name} ${Math.round(val)}">
     <svg viewBox="0 0 48 48"><circle class="trk" cx="24" cy="24" r="${R}"/><circle class="val" cx="24" cy="24" r="${R}" transform="rotate(-90 24 24)" style="stroke:${col};stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${off.toFixed(1)}"/>
     <g transform="translate(14 14) scale(0.833)" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icon}</g></svg>
-    <b>${Math.round(val)}</b><span>${name}</span></div>`;
+    <b>${Math.round(val)}</b></div>`;
 }
 
 // ───────── inmate file (player menu) ─────────
