@@ -14,6 +14,8 @@ import { jonahNightScene, ledgerScene, daylightScene, getawayScene } from './sce
 import { Underworld } from './underworld';
 import { Ambient } from './ambient';
 import { Guide } from './guide';
+import { Hoops } from './hoops';
+import { Pecking } from './pecking';
 
 export interface Profile { name: string; number: string; backstory: string; ap: Appearance }
 export type Notice = 'info' | 'good' | 'warn' | 'bad';
@@ -72,6 +74,8 @@ export class Game {
   amb = new Ambient(this);
   /** onboarding: objective pointer, first-time tips, roll-call nudges */
   guide = new Guide(this);
+  /** yard basketball + the respect / pecking-order system (src/game/hoops.ts, src/game/pecking.ts) */
+  peck!: Pecking; hoops!: Hoops;
 
   constructor(public profile: Profile, public ui: UIHooks, save?: any) {
     if (save?.seed) this.rng = new RNG(save.seed); // same generic inmates (names, cells, gangs) as when saved
@@ -80,6 +84,8 @@ export class Game {
     this.stats = { ...bs.stats }; this.money = bs.money; this.sentence = bs.days;
     this.spawnAll();
     this.uw = new Underworld(this);
+    this.peck = new Pecking(this); this.hoops = new Hoops(this);
+    this.hoops.onBet((cash) => { const cut = this.uw.crew.courtCut(); if (cut && cash > 0) this.uw.crew.s.take += Math.round(cash * cut); }); // your crew runs the court book: a cut of every stake
     this.inv[0] = 'toothbrush'; this.inv[1] = 'soap';
     for (const [x, y] of [[9.5, 8.5], [85.5, 8.5], [9.5, 64.5], [85.5, 64.5]]) {
       this.searchlights.push({ x: x * TILE + 16, y: y * TILE + 16, cx: 0, cy: 0, r: 2.6 * TILE, a: this.rng.range(0, 6.28), spd: this.rng.range(0.25, 0.4) });
@@ -240,6 +246,7 @@ export class Game {
     this.heat = clamp(this.heat - 0.01, 0, 100);
     if (this.player.hp < 100 && !this.player.sleeping) this.player.hp = clamp(this.player.hp + 0.01, 0, 100);
     this.uw.onMinute(t);
+    this.peck.onMinute(t);
     this.guide.onMinute(t);
   }
 
@@ -250,6 +257,7 @@ export class Game {
 
   private morning() {
     this.uw.onMorning();
+    this.peck.onMorning();
     // sentence credit
     const good = this.dayLog.morning && this.dayLog.evening && this.dayLog.clean && (!this.player.job || this.dayLog.worked);
     // pacing: a served day counts once; a good day (both counts, shift worked, clean) counts three times
@@ -446,9 +454,10 @@ export class Game {
     // player
     this.updatePlayer(dt, input);
     // npcs
-    for (const p of this.people) if (p !== this.player && !p.hidden && !this.scene.owns(p)) this.updateNPC(p, dt);
+    for (const p of this.people) if (p !== this.player && !p.hidden && !this.scene.owns(p) && !this.hoops.owns(p)) this.updateNPC(p, dt);
     this.uw.update(dt);
     this.amb.update(dt);
+    this.hoops.update(dt); this.peck.update(dt);
     // doors
     for (const d of this.map.doors) {
       if (d.forcedOpen) d.forcedOpen = Math.max(0, d.forcedOpen - dt);
@@ -489,6 +498,7 @@ export class Game {
     if (p.ko > 0) { p.ko -= dt; if (p.ko <= 0) this.wakeFromKO(); return; }
     if (p.sleeping) { if (input.hit('e', ' ', 'escape') && !this.isLockdown()) this.wake(); return; }
     if (this.busyT > 0) { this.busyT -= dt; return; }
+    if (this.hoops.control(dt, input)) { this.updateFrisk(dt); return; }
     let mx = 0, my = 0;
     if (input.down('w', 'arrowup')) my -= 1;
     if (input.down('s', 'arrowdown')) my += 1;
@@ -562,6 +572,7 @@ export class Game {
       const d = dist(fx, fy, o.x, o.y - 10) - (o === want ? 14 : o.key ? 6 : 0);
       if (d < bd) { bd = d; best = o; }
     }
+    const yx = this.hoops.interact(best); if (yx) return (this.lastInteract = yx);
     if (best && !best.key && best !== want && bd > 16) {
       const tx = Math.floor(fx / TILE), ty = Math.floor((fy + 8) / TILE);
       const o = this.map.objGrid[ty * MAP_W + tx];
@@ -608,6 +619,7 @@ export class Game {
     const ownCell = o.tag === `cell${this.player.cell}`;
     const job = this.player.job;
     const ux = this.uw.objInteract(o); if (ux) return ux;
+    const px = this.peck.objInteract(o); if (px) return px;
     const workHere = (j: string, label: string) => job === j && pr === 'work' ? { label, fn: () => this.work(j) } : null;
     switch (o.kind) {
       case 'bunk':
@@ -677,7 +689,7 @@ export class Game {
       case 'drain': return { label: 'Storm drain grate', fn: () => this.notify(this.flags.moss_drain ? 'Bolted from below. Moss was right — it runs under the yard. You can hear the sea down there.' : 'An old drain grate, rusted solid. Cold air comes up through it.') };
       case 'phone': return { label: 'Call home', fn: () => { if (this.flags[`call_${this.day}`]) return this.notify('One call a day.'); this.flags[`call_${this.day}`] = true; this.action('On the phone', 3, () => { this.mood(20); this.notify('A familiar voice. For three minutes, you\'re somewhere else.', 'good'); }, true); } };
       case 'mailbox': return { label: 'Outgoing mail', fn: () => this.notify('All outgoing mail is read by Captain Rourke. Not this way.') };
-      case 'hoop': return { label: 'Shoot hoops', fn: () => this.action('Shooting hoops', 3, () => { this.mood(8); this.stats.fit = clamp(this.stats.fit + 0.5, 0, 100); this.needs.energy -= 6; }) };
+      case 'hoop': return this.hoops.hoopPrompt();
       case 'locker':
         if (o.tag === 'uniformLocker') return { label: 'Search locker', fn: () => this.action('Searching', 2, () => { if (!this.has('uniform')) { this.give('uniform'); this.unlockPlan('disguise'); this.notify('A spare uniform.', 'good'); } else this.loot(['coffee', 'cigs', 'chocolate']); }, true) };
         return { label: 'Search locker', fn: () => this.action('Searching', 2, () => this.loot(['coffee', 'cigs', 'chocolate', 'meds']), true) };
@@ -809,6 +821,7 @@ export class Game {
     if (npc.gstate === 'chase') return;
     npc.dir = Math.atan2(this.player.y - npc.y, this.player.x - npc.x);
     npc.talkCd = 4;
+    if (this.peck.talk(npc)) return;
     if (this.uw.talk(npc)) return;
     if (npc.key && DIALOGUE[npc.key]) { this.ui.dialogue(this, npc, npc.key); return; }
     this.ui.dialogue(this, npc, null);
@@ -840,6 +853,7 @@ export class Game {
   }
 
   private knockout(p: Person, by: Person) {
+    this.peck.onKO(p, by);
     this.uw.onKO(p, by);
     p.hp = 0; p.ko = p === this.player ? 3 : 25; p.hostile = false;
     if (p === this.player) {
@@ -874,6 +888,7 @@ export class Game {
   bust(by: Person) {
     if (this.ended || this.flags.busting || this.scene.active) return;
     this.flags.busting = true;
+    this.peck.onBust();
     const wasEscaping = this.outsideAtNight();
     const contra = this.inv.filter((i) => i && ITEMS[i].contraband) as string[];
     for (const c of contra) this.take(c);
@@ -933,6 +948,7 @@ export class Game {
     const cellSpot = () => { const c = this.map.cells[(p.cell || 1) - 1]; return { x: c.x + 1 + (p.id % 2), y: c.y + 1, tag: 'cell' }; };
     const pickSpot = (name: string) => { const arr = S[name]; if (!arr) return null; const s = arr[(p.id * 7 + Math.floor(this.time / 45)) % arr.length]; return { ...s, tag: name }; };
     if (p.kind === 'inmate') {
+      const yg = this.peck.goal(p); if (yg) return yg;
       const ag = this.amb.goal(p); if (ag) return ag;
       const fg = this.uw.goal(p); if (fg) return fg;
       if (pr === 'lockdown' || pr === 'rollcall') return cellSpot();
@@ -1107,7 +1123,7 @@ export class Game {
       v: 1, seed: this.seed, profile: this.profile, day: this.day, time: this.time, money: this.money, stats: this.stats, needs: this.needs, heat: this.heat,
       sentence: this.sentence, infractions: this.infractions, inv: this.inv, stash: this.stash, flags: this.flags, rels: this.rels,
       plans: [...this.plans], dig: this.dig, job: this.player.job, px: this.player.x, py: this.player.y, cut: [...this.cutFence], hp: this.player.hp,
-      fx: this.uw.save(),
+      fx: this.uw.save(), yd: { hoops: this.hoops.save(), peck: this.peck.save() },
     };
   }
   private load(s: any) {
@@ -1121,6 +1137,7 @@ export class Game {
     if (this.flags.viktor_deal === 'refused' && !this.flags.brick_settled) this.makeHostile('brick');
     this.flags.busting = false;
     this.uw.load(s.fx);
+    this.hoops.load(s.yd?.hoops); this.peck.load(s.yd?.peck);
   }
   autosave(label = 'Autosave') { if (!this.ended) writeSave('auto', this.serialize(), label); }
   /** why a manual save isn't allowed right now, or null if it is */

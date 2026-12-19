@@ -332,7 +332,8 @@ export class Ambient {
     const g = this.g, uw = g.uw;
     if (!uw) return true;
     return p.hidden || p.hostile || p.ko > 0 || p.sleeping || uw.solitary.has(p.id) || uw.approach?.pid === p.id || uw.drop?.runner === p || uw.held(p)
-      || !!(uw.brawl && !uw.brawl.over && uw.brawl.foe.has(p.id)) || g.scene.owns(p) || p.talkCd > 0;
+      || !!(uw.brawl && !uw.brawl.over && uw.brawl.foe.has(p.id)) || g.scene.owns(p) || p.talkCd > 0
+      || !!g.hoops?.owns(p) || !!g.peck?.leash(p); // the player's court game / a wolf or punk on a leash (hoops.ts, pecking.ts)
   }
   private speed(p: Person, fast: boolean) {
     if (this.inBrawl(p)) return;

@@ -120,7 +120,9 @@ export function actionKind(label: string, job?: string): string {
 }
 /** Pose names an NPC's `p.act` can name directly (anything else goes through actionKind). */
 const POSES = new Set(['dig', 'garden', 'lift', 'hammer', 'craft', 'fold', 'stir', 'shelve', 'eat', 'sit', 'tray', 'read', 'search', 'pick', 'shower', 'cut', 'throw', 'hoops', 'phone', 'pills', 'crossed', 'rest',
-  'benchsit', 'sitread', 'carryTray', 'smoke', 'cards', 'dice', 'lean', 'talk', 'pushup', 'rattle']);
+  'benchsit', 'sitread', 'carryTray', 'smoke', 'cards', 'dice', 'lean', 'talk', 'pushup', 'rattle', 'dribble', 'jumper', 'defend']);
+/** basketball poses the player can strike outside a timed action (src/game/hoops.ts drives them) */
+const COURT_POSES = new Set(['dribble', 'jumper', 'defend']);
 /** What an NPC standing at a schedule spot is doing. */
 function stationKind(tag: string, p: Person): string {
   switch (tag) {
@@ -240,7 +242,7 @@ export function updateAnim(p: Person, g: Game, dt: number, emit: Emit) {
 
   // current activity
   let act = '';
-  if (p === g.player) { if (g.busyT > 0 && p.act) act = actionKind(p.act, p.job); }
+  if (p === g.player) { if (g.busyT > 0 && p.act) act = actionKind(p.act, p.job); else if (p.act && COURT_POSES.has(p.act)) act = p.act; }
   else if (p.act && !p.sleeping && p.ko <= 0 && !p.hostile && !(p.kind === 'guard' && p.gstate === 'chase')) act = POSES.has(p.act) ? p.act : actionKind(p.act, p.job);
   else if (p.kind === 'inmate' && !p.moving && !p.hostile && !p.sleeping && p.goalTag && p.goal && a.spd < 12
     && Math.floor(p.x / TILE) === p.goal.x && Math.floor(p.y / TILE) === p.goal.y) act = stationKind(p.goalTag, p);
@@ -534,6 +536,25 @@ function applyAction(P: Pose, act: string, T: number, p: Person, bw: number) {
       if (kk < 0.5) { const j = Math.sin(kk / 0.5 * PI); P.jump = j * 7; H[0] = v3(3, -24 - j * 12, 2.5); H[1] = v3(3, -24 - j * 12, -2.5); P.crouch = kk < 0.08 ? 2 : 0; }
       else { const b = Math.abs(Math.sin((kk - 0.5) * 2 * PI * 2)); H[0] = v3(6, -9 - b * 0.5, 3.5); H[1] = v3(1, -6, -tw(bw) / 2 - 0.5); P.crouch = 1; }
       P.prop = (ctx, PP, pr) => ball(ctx, PP, pr, kk); P.propTop = true;
+      break;
+    }
+    // ── playable basketball (src/game/hoops.ts): shotK 0..1 is set by the game, hb = holding the ball ──
+    case 'dribble': {
+      const kk = 0.5 + ((T / 0.6) % 1) * 0.5, b = Math.abs(Math.sin((kk - 0.5) * 2 * PI * 2));
+      H[0] = v3(6, -9 - b * 0.5, 3.5); H[1] = v3(3, -12, -tw(bw) / 2 - 1.5); P.crouch = 1.5;
+      if ((p as any).hb) { P.prop = (ctx, PP, pr) => ball(ctx, PP, pr, kk); P.propTop = true; }
+      break;
+    }
+    case 'jumper': {
+      const k = clamp((p as any).shotK ?? 0, 0, 1), j = Math.sin(Math.min(1, k / 0.9) * PI), rel = k > 0.58;
+      P.jump = j * 8; P.crouch = k < 0.1 ? 2.5 : 0;
+      H[0] = v3(rel ? 6 : 3, -26 - j * 9, 2); H[1] = v3(rel ? 5 : 3, -25 - j * 9, -2.5);
+      if (!rel && (p as any).hb) { P.prop = (ctx, PP, pr) => ball(ctx, PP, pr, 0.25); P.propTop = true; }
+      break;
+    }
+    case 'defend': {
+      const s = Math.sin(T * 5 + P.seed);
+      H[0] = v3(4, -17 - s * 1.5, 8.5); H[1] = v3(4, -17 + s * 1.5, -8.5); P.crouch = 2.5;
       break;
     }
     case 'phone': {
