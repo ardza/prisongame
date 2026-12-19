@@ -103,8 +103,23 @@ export class GuardDesk {
     }
   }
 
+  /** Night shift: the day officer (Pell) and the yard officer go home after lights-out, back for the
+   *  morning count. Before this the hall held four guards all night (two of them standing still),
+   *  which made every night-time story beat (the office, the escapes) close to impossible. */
+  nightShift(t: number) {
+    const g = this.g;
+    const night = t >= 1335 || t < 355;
+    for (const p of this.guardList()) {
+      const offDuty = p.key === 'pell' || p.name === 'Ofc. Lacey';
+      if (!offDuty || g.scene.owns(p) || p.gstate === 'chase') continue;
+      if (night && !p.hidden) { p.hidden = true; p.x = 74 * 32 + 16; p.y = 30 * 32 + 16; p.path = []; p.alert = 0; p.gstate = p.key === 'pell' ? 'post' : 'patrol'; }
+      else if (!night && p.hidden) { p.hidden = false; p.x = 74 * 32 + 16; p.y = 24 * 32 + 16; p.path = []; }
+    }
+  }
+
   onMinute(t: number) {
     const g = this.g, s = this.uw.s;
+    this.nightShift(t);
     if (t === 1260) {
       s.shakePlan = g.day >= 1 && g.rng.chance(0.1 + g.heat / 200);
       if (s.shakePlan) {

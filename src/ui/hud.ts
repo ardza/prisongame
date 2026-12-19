@@ -14,7 +14,7 @@ import { controlsHint, glyph, pt } from './glyphs';
 
 const SHOPS: Record<string, { title: string; items: { id: string; price: number; need?: (g: Game) => boolean }[]; buys?: boolean }> = {
   wrench: { title: 'Wrench\'s Workshop Stock', items: [
-    { id: 'tape', price: 15 }, { id: 'wire', price: 10 }, { id: 'scrap', price: 12 }, { id: 'coffee', price: 6 },
+    { id: 'tape', price: 15 }, { id: 'wire', price: 10 }, { id: 'scrap', price: 12 }, { id: 'coffee', price: 6 }, { id: 'toothbrush', price: 4 },
     { id: 'file', price: 35, need: (g) => g.relOf('wrench') >= 10 }, { id: 'pliers', price: 40, need: (g) => g.relOf('wrench') >= 15 }] },
   viktor: { title: 'Viktor\'s Under-the-Counter', buys: true, items: [
     { id: 'cigs', price: 15 }, { id: 'chocolate', price: 8 }, { id: 'coffee', price: 6 }, { id: 'meds', price: 25 }, { id: 'paint', price: 10 },

@@ -124,7 +124,7 @@ export class Game {
       this.people.push(g);
     }
     // Hank — appears on delivery days
-    this.people.push(makePerson({ key: 'hank', name: 'Hank Duggan', kind: 'staff', ap: { skin: '#d29b6c', hairStyle: 1, hairColor: '#3b2516', facial: 2, build: 2, mark: 0, outfit: 'civilian' }, x: 14 * TILE, y: 49 * TILE, hidden: true, post: { x: 14, y: 49 } }));
+    this.people.push(makePerson({ key: 'hank', name: 'Hank Duggan', kind: 'staff', ap: { skin: '#d29b6c', hairStyle: 1, hairColor: '#3b2516', facial: 2, build: 2, mark: 0, outfit: 'civilian' }, x: 19 * TILE, y: 38 * TILE, hidden: true, post: { x: 19, y: 38 } })); // in the Laundry by the cart: the loading bay is staff-only, so nobody could reach him
   }
 
   private patrolRoute(i: number) {
@@ -134,7 +134,7 @@ export class Game {
       [[15, 16], [41, 16], [15, 16]], // block A corridor
       [[14, 24], [82, 24], [14, 24]], // hall
       [[45, 14], [57, 20], [45, 20], [57, 14]], // canteen
-      [[30, 47], [52, 47], [70, 57], [45, 57], [30, 47]], // yard
+      [[30, 49], [52, 47], [70, 57], [45, 57], [30, 49]], // yard ([30,47] is a weight bench: the yard officer used to freeze in the hall all day)
       [[25, 31], [38, 33], [48, 33], [62, 33], [25, 31]].map(([x, y]) => [x, y]), // row B through doors (pathfinding handles)
       [[72, 15], [72, 19], [70, 24], [76, 33]], // admin
     ];
@@ -146,7 +146,12 @@ export class Game {
   has(id: string) { return this.inv.includes(id); }
   count(id: string) { return this.inv.filter((x) => x === id).length; }
   give(id: string): boolean {
-    const i = this.inv.indexOf(null);
+    let i = this.inv.indexOf(null);
+    // story items always land in your pockets (the ledger / list / photo in the desk could stall a chapter)
+    if (i < 0 && ITEMS[id]?.story && this.stash.length < 12) {
+      const k = this.inv.findIndex((x) => x && !ITEMS[x].story);
+      if (k >= 0) { this.stash.push(this.inv[k]!); this.notify(`${ITEMS[this.inv[k]!].name} moved to your cell desk to make room.`); this.inv[k] = null; i = k; }
+    }
     if (i < 0) { if (this.stash.length < 12) { this.stash.push(id); this.notify(`${ITEMS[id].name} sent to your cell desk (pockets full).`); return true; } this.notify('Your pockets are full.', 'warn'); return false; }
     this.inv[i] = id; return true;
   }
@@ -265,10 +270,12 @@ export class Game {
     const chance = 0.1 + this.heat / 200;
     const plan = this.uw.guards.shakedownPlan();
     if (plan === false || (plan === null && !this.rng.chance(chance))) return;
-    const found = this.stash.filter((i) => ITEMS[i].contraband && !ITEMS[i].story);
+    // a fake panel already laid over a tunnel is part of the floor, not desk contraband
+    const seized = (i: string) => ITEMS[i].contraband && !ITEMS[i].story && !(i === 'panel' && this.dig > 0);
+    const found = this.stash.filter(seized);
     let msg = 'Cell shakedown this morning.';
     if (found.length) {
-      this.stash = this.stash.filter((i) => !(ITEMS[i].contraband && !ITEMS[i].story));
+      this.stash = this.stash.filter((i) => !seized(i));
       msg += ` Guards confiscated: ${found.map((i) => ITEMS[i].name).join(', ')}.`;
       this.infraction('Contraband in cell', 10, true);
     }
@@ -321,7 +328,16 @@ export class Game {
     if (d.lock === 'yard' && p.y > d.y * TILE - 8) return true; // you can always come back inside from the yard
     if (p.kind === 'player') {
       if (this.has('keycopy') && d.lock !== 'cell' && d.lock !== 'yard') return true;
+      // staff doors open from the inside (push bar): once you're in, you can always get out
+      if ((d.lock === 'staff' || d.lock === 'admin') && this.roomOf(p)?.restricted && this.exitSide(p, d)) return true;
     }
+    return false;
+  }
+  /** true when the far side of door d (from p) is unrestricted ground — i.e. p is on the way out */
+  private exitSide(p: Person, d: Door) {
+    const here = this.roomOf(p);
+    const sides = d.horizontal ? [[d.x, d.y - 1], [d.x, d.y + 1]] : [[d.x - 1, d.y], [d.x + 1, d.y]];
+    for (const [x, y] of sides) { const r = this.map.roomIdAt(x * TILE + 16, y * TILE + 16); if (r !== here) return !r?.restricted; }
     return false;
   }
   blocked(p: Person, tx: number, ty: number) {
@@ -568,10 +584,10 @@ export class Game {
 
   private doorInteract(d: Door) {
     if (this.canPass(this.player, d)) return null;
-    if (d.lock === 'cell' && this.has('lockpick')) return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 3.5, () => { d.forcedOpen = 4; if (this.rng.chance(0.25)) { this.take('lockpick'); this.notify('The lockpick snapped — but the door is open.', 'warn'); } }, true) };
+    if (d.lock === 'cell' && this.has('lockpick')) return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 3.5, () => { d.forcedOpen = 4; if (this.rng.chance(0.15)) { this.take('lockpick'); this.notify('The lockpick snapped — but the door is open.', 'warn'); } }, true) };
     if (d.lock === 'staff' && this.has('lockpick')) {
       if (this.stats.int < 25) return { label: 'Pick the lock (needs INT 25)', fn: () => this.notify('Staff locks are tougher than cell doors. Study more (INT 25) — or wait for a guard to open it and slip through behind.', 'warn') };
-      return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 4.5, () => { d.forcedOpen = 4; if (this.rng.chance(0.3)) { this.take('lockpick'); this.notify('The lockpick snapped — but the door is open.', 'warn'); } }, true) };
+      return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 4.5, () => { d.forcedOpen = 4; if (this.rng.chance(0.2)) { this.take('lockpick'); this.notify('The lockpick snapped — but the door is open.', 'warn'); } }, true) };
     }
     if (d.lock === 'admin' && this.has('lockpick')) {
       if (this.stats.int < 35) return { label: 'Pick the lock (needs INT 35)', fn: () => this.notify('This lock is beyond you. Study more (INT 35).', 'warn') };
@@ -590,7 +606,8 @@ export class Game {
       case 'bunk':
         if (ownCell) {
           if (this.dig >= 100) return { label: 'Climb into the old drain', fn: () => this.escape('drain') };
-          if (this.has('digtool') && this.flags.moss_drain && this.isLockdown()) return { label: `Dig under the bunk (${Math.floor(this.dig)}%)`, fn: () => this.digAction() };
+          // once you're too spent to dig, the bunk offers sleep again (carrying the tool must not lock you out of bed)
+          if (this.has('digtool') && this.flags.moss_drain && this.isLockdown() && this.needs.energy >= 14) return { label: `Dig under the bunk (${Math.floor(this.dig)}%)`, fn: () => this.digAction() };
           return { label: this.isLockdown() || this.needs.energy < 35 || this.time % 1440 >= 1290 ? 'Sleep' : 'Nap (until rested)', fn: () => this.sleep() };
         }
         return null;
@@ -715,13 +732,14 @@ export class Game {
   }
 
   private digAction() {
-    if (this.needs.energy < 10) return this.notify('Too exhausted to dig.', 'warn');
+    if (this.needs.energy < 14) return this.notify('Too exhausted to dig. Sleep it off.', 'warn');
     this.action('Digging', 5, () => {
       const gain = 8 + this.stats.str / 10 + this.stats.fit / 20;
       this.dig = clamp(this.dig + gain, 0, 100);
       this.needs.energy = clamp(this.needs.energy - 14, 0, 100); this.needs.hygiene -= 15;
       this.notify(this.dig >= 100 ? 'Your tool breaks through into cold, empty air. The old drain.' : `Tunnel progress: ${Math.floor(this.dig)}%`, 'good');
-      if (this.rng.chance(0.08)) { this.take('digtool'); this.notify('Your digging tool snapped. Make another.', 'warn'); }
+      this.guide.tip('dig', 'Digging eats energy and leaves you filthy. When you\'re spent the bunk lets you sleep again. Keep a Fake Floor Panel in your desk or a cell toss will find the hole.');
+      if (this.rng.chance(0.05)) { this.take('digtool'); this.notify('Your digging tool snapped. Make another.', 'warn'); }
     }, true);
   }
 

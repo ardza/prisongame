@@ -27,7 +27,7 @@ export class Events {
     if (g.day % 7 === 0) list.push({ id: 'visit', at: 600 });
     const pool: { id: EventId; w: number; at: () => number }[] = [
       { id: 'mail', w: g.day - s.lastMail >= 2 && s.letterI < 3 ? 3 : 0, at: () => 760 },
-      { id: 'brawl', w: g.day >= 2 ? 2.2 : 0, at: () => r.int(830, 930) },
+      { id: 'brawl', w: g.day >= 2 && g.day - ((g.flags.lastBrawl as number) || -9) >= 2 ? 2.2 : 0, at: () => r.int(830, 930) },
       { id: 'drop', w: 1.5, at: () => r.int(800, 950) },
       { id: 'fish', w: s.fish < 2 && g.day >= 3 ? 1.3 : 0, at: () => 570 },
       { id: 'toss', w: g.day >= 3 ? 1 : 0, at: () => r.int(1150, 1240) },
@@ -67,7 +67,7 @@ export class Events {
       case 'brawl': {
         if (g.period.id !== 'yard' || this.uw.yardClosed) { if (t > 990) e.done = true; return; }
         const pair: [FID, FID] = g.rng.chance(0.8) ? ['pier', 'table'] : ['pier', 'count'];
-        if (this.uw.startBrawl(pair[0], pair[1]) || t > 990) e.done = true;
+        if (this.uw.startBrawl(pair[0], pair[1])) { e.done = true; g.flags.lastBrawl = g.day; } else if (t > 990) e.done = true;
         return;
       }
       case 'drop': {
@@ -223,7 +223,7 @@ export class Events {
   }
   private resolveToss() {
     const g = this.g;
-    const found = g.stash.filter((i) => ITEMS[i].contraband && !ITEMS[i].story && g.rng.chance(0.55));
+    const found = g.stash.filter((i) => ITEMS[i].contraband && !ITEMS[i].story && !(i === 'panel' && g.dig > 0) && g.rng.chance(0.55));
     for (const f of found) g.stash.splice(g.stash.indexOf(f), 1);
     if (found.length) { g.infraction('Contraband found in block shakedown', 8, true); g.notify(`They went through your desk. Gone: ${found.map((i) => ITEMS[i].name).join(', ')}.`, 'bad'); }
     else g.notify('They turned your cell over and found nothing worth taking.', 'good');

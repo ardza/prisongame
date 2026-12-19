@@ -144,6 +144,7 @@ export class Guide {
     // first time in a restricted room
     const r = this.g.roomOf(this.g.player);
     const rid = r?.id || '';
+    if (rid === 'warden' && this.g.flags.ch >= 4) this.g.flags.entered_office = true; // however you got in
     if (rid !== this.lastRoom) {
       this.lastRoom = rid;
       if (r?.restricted && !this.g.disguised) this.tip('restricted', `${r.name} is restricted. Any guard who spots you here will come for you — watch the "?" meter over their heads, and get out before it turns red.`);
@@ -173,6 +174,8 @@ export class Guide {
     if (n.mood < 35) this.tip('mood', 'Low mood draws the wrong kind of attention from some guards. Phone home, read, shoot hoops or watch TV to lift it.');
     if (g.heat >= 10) this.tip('heat', 'Guard heat (top left) rises with infractions. Above 15 guards start frisking you and shakedowns get likelier. It cools a little every hour.');
     if (g.inv.some((i) => i && ITEMS[i].contraband)) this.tip('contra', 'Red-marked items are contraband. Frisks only search your pockets — keep what you can in your cell desk (E on the desk).');
+    const hank = g.npc('hank');
+    if (hank && !hank.hidden && dist(hank.x, hank.y, p.x, p.y) < 10 * TILE) this.tip('hank', 'That\'s Hank Duggan, the linen driver from the mainland. He comes in Tuesdays and Fridays, 13:00–15:00. He leaves with a truck full of sheets.');
     if (g.plans.size) this.tip('plans', 'You have an escape plan. The Journal (J) › Escape Plans lists every step. You never have to use one.');
     if (g.money >= 40 && g.day >= 2) this.tip('money', 'Money buys from Wrench and the gangs\' markets (Journal › Factions). Corrupt guards take bribes; honest ones write you up for trying.');
     for (const o of g.people) if (o.kind === 'guard' && !o.hidden && o.seesPlayer && o.alert > 0.15 && dist(o.x, o.y, p.x, p.y) < 400) { this.tip('alert', 'A guard is getting suspicious. Break line of sight or stop what you\'re doing before the meter fills — if it does, run, and stay out of reach.'); break; }
