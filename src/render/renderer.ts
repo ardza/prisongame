@@ -573,7 +573,7 @@ export class Renderer {
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,8,16,0.42)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, this.W, this.H);
     if (g.hitFlash > 0) { ctx.fillStyle = `rgba(160,0,0,${g.hitFlash * 0.25})`; ctx.fillRect(0, 0, this.W, this.H); }
-    if (g.alarm > 0) { ctx.fillStyle = `rgba(200,20,20,${(Math.sin(this.t * 10) * 0.5 + 0.5) * 0.12})`; ctx.fillRect(0, 0, this.W, this.H); }
+    // alarm feedback is handled by fx.drawScreen's chase vignette (avoids double red flash)
   }
 
   private drawOverheads(g: Game) {
