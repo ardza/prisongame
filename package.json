@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "desktop": "vite build && electron .",
     "dist:win": "vite build && electron-builder --win zip --x64",
-    "dist:linux": "vite build && electron-builder --linux AppImage"
+    "dist:linux": "vite build && electron-builder --linux AppImage",
+    "soundlab": "node scripts/build-soundlab.mjs",
+    "soundlab:check": "node scripts/build-soundlab.mjs --check"
   },
   "devDependencies": {
     "electron": "^33.4.11",

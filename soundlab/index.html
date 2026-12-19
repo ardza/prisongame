@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Greywater Sound Lab: UI sounds</title>
+<style>
+  :root {
+    --bg: #0d0f12; --panel: #14171b; --panel2: #1b1f24; --line: #2a3038;
+    --text: #d6d2c8; --dim: #8b8f94; --amber: #e0a43a; --amber-d: #8a6420; --red: #b5483a;
+    --head: Oswald, "Bebas Neue", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+    --body: "Source Sans 3", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    --mono: "Special Elite", "Courier New", Courier, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 var(--body); }
+  body { background-image: radial-gradient(ellipse at top, #1a1e24 0%, var(--bg) 60%); min-height: 100vh; }
+  h1, h2, h3, .head { font-family: var(--head); font-stretch: condensed; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 18px 20px 60px; }
+  header { display: flex; align-items: baseline; gap: 16px; border-bottom: 2px solid var(--amber-d); padding-bottom: 10px; margin-bottom: 16px; }
+  header h1 { margin: 0; font-size: 28px; color: var(--amber); }
+  header p { margin: 0; color: var(--dim); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 14px; box-shadow: inset 0 1px 0 #ffffff08; }
+  button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 2px; padding: 6px 10px; cursor: pointer; }
+  button:hover { border-color: var(--amber-d); }
+  button:focus-visible { outline: 1px solid var(--amber); outline-offset: 1px; }
+  button.amber { background: var(--amber); color: #15110a; border-color: var(--amber); font-weight: 700; }
+
+  /* Preview */
+  .preview { display: grid; grid-template-columns: 300px 1fr; gap: 16px; margin-bottom: 16px; }
+  .menu { background: linear-gradient(180deg, #101317, #0b0d10); border: 1px solid var(--line); padding: 22px 18px; position: relative; overflow: hidden; }
+  .menu::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, #ffffff05 0 1px, transparent 1px 3px); }
+  .menu .title { font-family: var(--head); font-size: 34px; letter-spacing: .18em; color: #cfc9bb; margin: 0 0 2px; }
+  .menu .sub { color: var(--dim); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; margin-bottom: 20px; }
+  .menu button.mi { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-left: 3px solid transparent;
+    font-family: var(--head); font-size: 20px; letter-spacing: .1em; text-transform: uppercase; padding: 7px 12px; color: #a9a59c; }
+  .menu button.mi:hover, .menu button.mi.focus { color: var(--amber); border-left-color: var(--amber); background: #e0a43a10; outline: none; }
+  .menu .hint { color: var(--dim); font-size: 11px; margin-top: 16px; }
+  .stage { background: #0b0d10; border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 240px; }
+  .dialog { border: 1px solid #3a3226; background: #15130f; padding: 12px 14px; font-family: var(--mono); font-size: 15px; color: #e5dcc8; min-height: 64px; white-space: pre-wrap; }
+  .dialog .who { color: var(--amber); font-family: var(--head); letter-spacing: .1em; text-transform: uppercase; font-size: 13px; display: block; margin-bottom: 4px; }
+  .settings { display: none; border: 1px solid var(--line); background: var(--panel2); padding: 12px; }
+  .settings.open { display: block; }
+  .settings label { display: flex; gap: 10px; align-items: center; }
+  .toast { align-self: flex-start; padding: 6px 12px; border-left: 3px solid var(--amber); background: #1b1810; font-size: 13px; opacity: 0; transition: opacity .2s; }
+  .toast.show { opacity: 1; }
+  .toast.bad { border-left-color: var(--red); background: #1e1311; }
+  .stage .row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* Controls */
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-bottom: 16px; }
+  .controls .grp { display: flex; gap: 6px; align-items: center; }
+  .controls .lbl { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
+  input[type=range] { accent-color: var(--amber); width: 140px; }
+  .fam { display: inline-block; min-width: 1.2em; font-weight: 700; color: var(--amber); }
+  .legend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
+  .legend div { background: var(--panel); border: 1px solid var(--line); padding: 8px 10px; font-size: 12px; color: var(--dim); }
+  .legend b { font-family: var(--head); letter-spacing: .08em; color: var(--text); font-size: 15px; text-transform: uppercase; display: block; }
+
+  /* Event cards */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; }
+  .card h3 { margin: 0 0 2px; font-size: 17px; color: #e2ddd1; }
+  .card .key { font-family: ui-monospace, monospace; color: var(--dim); font-size: 11px; margin-bottom: 8px; }
+  .card.playing { border-color: var(--amber); }
+  .opt { display: grid; grid-template-columns: 38px 1fr 22px; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid #ffffff08; }
+  .opt button.play { width: 38px; padding: 5px 0; font-family: var(--head); font-weight: 700; }
+  .opt.picked button.play { border-color: var(--amber); color: var(--amber); }
+  .opt .d { font-size: 13px; color: #b9b5ab; }
+  .opt .d b { color: var(--text); }
+  .opt input { accent-color: var(--amber); width: 16px; height: 16px; cursor: pointer; }
+  /* Intro */
+  .intro { margin-bottom: 16px; }
+  .intro h2 { margin: 0 0 4px; color: var(--amber); font-size: 20px; }
+  .intro .sub2 { color: var(--dim); margin-bottom: 10px; font-size: 13px; }
+  .introWrap { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
+  .sky { position: relative; height: 200px; border: 1px solid var(--line); overflow: hidden;
+    background: radial-gradient(ellipse at 50% 120%, #1a1f3a 0%, #05060c 70%); }
+  .sky .stars { position: absolute; inset: 0; background-image:
+    radial-gradient(1px 1px at 20px 30px, #fff9, transparent), radial-gradient(1px 1px at 90px 120px, #fff7, transparent),
+    radial-gradient(1px 1px at 160px 50px, #fffa, transparent), radial-gradient(1px 1px at 230px 160px, #fff6, transparent),
+    radial-gradient(1.5px 1.5px at 270px 80px, #fffc, transparent), radial-gradient(1px 1px at 60px 170px, #fff8, transparent),
+    radial-gradient(1px 1px at 130px 15px, #fff8, transparent), radial-gradient(1px 1px at 200px 105px, #fff5, transparent); }
+  .sky .word { position: absolute; left: 0; right: 0; text-align: center; font-family: var(--head); letter-spacing: .3em; opacity: 0; transition: opacity .6s; }
+  .sky .ardza { top: 62px; font-size: 40px; color: #ffd27a; text-shadow: 0 0 12px #ff9a3a88; }
+  .sky .studios { top: 112px; font-size: 16px; color: #cfd6ff; letter-spacing: .6em; }
+  .sky .cue { position: absolute; left: 8px; bottom: 6px; font: 11px ui-monospace, monospace; color: var(--dim); }
+  .sky .alien { position: absolute; right: 18px; bottom: 26px; font: 11px ui-monospace, monospace; color: #8f8; opacity: 0; transition: opacity .2s; }
+  .sky .on { opacity: 1; }
+  .stinger { display: grid; grid-template-columns: 120px 1fr 22px; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid #ffffff10; }
+  .stinger.picked .full { border-color: var(--amber); color: var(--amber); }
+  .stinger .full { font-family: var(--head); font-weight: 700; padding: 8px 6px; }
+  .stinger .cues { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .stinger .cues button { font-size: 11px; padding: 3px 7px; color: var(--dim); }
+  .stinger input { accent-color: var(--amber); width: 16px; height: 16px; margin-top: 8px; }
+  #exportBox { display: none; margin-top: 10px; }
+  #exportBox.open { display: block; }
+  #exportBox textarea { width: 100%; height: 70px; background: #0b0d10; color: var(--amber); border: 1px solid var(--line); font: 12px ui-monospace, monospace; padding: 8px; }
+  .gate { position: fixed; inset: 0; background: #000c; display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .gate button { font-size: 18px; padding: 14px 28px; }
+  .gate.gone { display: none; }
+  footer { margin-top: 20px; color: var(--dim); font-size: 12px; }
+  @media (max-width: 760px) { .preview { grid-template-columns: 1fr; } .legend { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="gate" id="gate"><button class="amber head" id="gateBtn">Enter the sound lab</button></div>
+<div class="wrap">
+  <header>
+    <h1>Greywater · Sound Lab</h1>
+    <p>UI sounds, round 1. Every sound is synthesised live; nothing is downloaded.</p>
+  </header>
+
+  <section class="preview">
+    <div class="menu" id="menu">
+      <div class="title">GREYWATER</div>
+      <div class="sub">State Correctional Facility</div>
+      <button class="mi" data-act="new">New Sentence</button>
+      <button class="mi" data-act="continue">Continue</button>
+      <button class="mi" data-act="settings">Settings</button>
+      <button class="mi" data-act="quit">Quit</button>
+      <div class="hint">Hover or use ↑ ↓ Enter Esc. Uses your current picks.</div>
+    </div>
+    <div class="stage">
+      <div class="dialog" id="dialog"><span class="who">Intake officer</span><span id="dlgText">Pick New Sentence to hear the dialogue typing sound.</span></div>
+      <div class="settings" id="settings">
+        <label><span class="head">Effects volume</span><input type="range" id="fxSlider" min="0" max="20" value="16"><span id="fxVal">80%</span></label>
+        <div class="row" style="margin-top:10px">
+          <button data-try="tab">Next tab</button>
+          <button data-try="close" id="closeSettings">Close</button>
+        </div>
+      </div>
+      <div class="row">
+        <button data-try="pickup">Pick up shiv</button>
+        <button data-try="craft">Craft</button>
+        <button data-try="good">+ $20</button>
+        <button data-try="bad">Infraction</button>
+        <button data-try="info">Info</button>
+        <button data-try="error">Blocked</button>
+        <button data-try="save">Save</button>
+        <button data-try="pause">Pause</button>
+      </div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </section>
+
+  <section class="panel controls">
+    <div class="grp"><span class="lbl">Master volume</span><input type="range" id="vol" min="0" max="100" value="80"><span id="volVal">80%</span></div>
+    <div class="grp"><span class="lbl">Play all</span>
+      <button data-all="A">All A</button><button data-all="B">All B</button><button data-all="C">All C</button><button data-all="D">All D</button>
+      <button data-all="picks">My picks</button><button id="stopAll">Stop</button></div>
+    <div class="grp"><span class="lbl">Pick family</span>
+      <button data-fam="A">A</button><button data-fam="B">B</button><button data-fam="C">C</button><button data-fam="D">D</button></div>
+    <div class="grp"><button class="amber" id="exportBtn">Export my picks</button></div>
+    <div id="exportBox" style="flex-basis:100%"><textarea id="exportText" readonly></textarea>
+      <button id="copyBtn">Copy</button> <span id="copyMsg" class="lbl"></span></div>
+  </section>
+
+  <section class="panel intro" id="intro">
+    <h2>Ardza Studios · launch intro stinger</h2>
+    <div class="sub2">7 to 9 seconds before the main menu: a rocket launches on a night starfield, its exhaust writes ARDZA, STUDIOS fades in, and a small alien gag closes it. Cues: launch, trail, reveal, alien, end. This one is allowed to be bold and musical.</div>
+    <div class="introWrap">
+      <div class="sky" id="sky"><div class="stars"></div>
+        <div class="word ardza" id="skyArdza">ARDZA</div><div class="word studios" id="skyStudios">STUDIOS</div>
+        <div class="alien" id="skyAlien">( o_o ) blip?</div><div class="cue" id="skyCue">press a stinger</div></div>
+      <div id="stingers"></div>
+    </div>
+  </section>
+
+  <section class="legend" id="legend"></section>
+  <section class="grid" id="grid"></section>
+  <footer>Picks are saved in this browser automatically. Recipes are shared with the game (src/core/sfxRecipes.ts).</footer>
+</div>
+
+<script>
+/* @@SFX_RECIPES_START (generated from src/core/sfxRecipes.ts by scripts/build-soundlab.mjs; do not edit) */
+"use strict";
+var GreywaterSfx = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // src/core/sfxRecipes.ts
+  var sfxRecipes_exports = {};
+  __export(sfxRecipes_exports, {
+    EVENTS: () => EVENTS,
+    EVENT_LEVEL_DB: () => EVENT_LEVEL_DB,
+    FAMILIES: () => FAMILIES,
+    INTRO_CUES: () => INTRO_CUES,
+    INTRO_CUE_LABELS: () => INTRO_CUE_LABELS,
+    INTRO_LENGTH: () => INTRO_LENGTH,
+    INTRO_PEAK_DB: () => INTRO_PEAK_DB,
+    INTRO_STINGERS: () => INTRO_STINGERS,
+    INTRO_TIMELINE: () => INTRO_TIMELINE,
+    INTRO_TRIMS: () => INTRO_TRIMS,
+    MAX_DURATION: () => MAX_DURATION,
+    RECIPES: () => RECIPES,
+    TARGET_PEAK_DB: () => TARGET_PEAK_DB,
+    TRIMS: () => TRIMS,
+    VARIANTS: () => VARIANTS,
+    renderIntro: () => renderIntro,
+    renderIntroCue: () => renderIntroCue,
+    renderRecipe: () => renderRecipe
+  });
+  var VARIANTS = ["A", "B", "C", "D"];
+  var FAMILIES = {
+    A: "Steel & Concrete",
+    B: "Paper & Ink",
+    C: "Muted Electronic",
+    D: "Keys & Locks"
+  };
+  var EVENTS = [
+    { key: "hover", label: "Menu hover / focus move" },
+    { key: "click", label: "Button click / confirm" },
+    { key: "back", label: "Back / cancel" },
+    { key: "tab", label: "Tab switch (journal tabs)" },
+    { key: "open", label: "Open panel (inventory / journal / map)" },
+    { key: "close", label: "Close panel" },
+    { key: "error", label: "Error / can't do that" },
+    { key: "info", label: "Notification: info" },
+    { key: "good", label: "Notification: good (reward, money)" },
+    { key: "bad", label: "Notification: bad (infraction, warning)" },
+    { key: "pickup", label: "Item pickup" },
+    { key: "craft", label: "Craft success" },
+    { key: "type", label: "Typewriter tick (dialogue text)" },
+    { key: "save", label: "Save game" },
+    { key: "slider", label: "Slider tick (settings)" },
+    { key: "pauseIn", label: "Pause in" },
+    { key: "pauseOut", label: "Pause out" }
+  ];
+  function mulberry32(seed) {
+    let s = seed >>> 0;
+    return () => {
+      let t = s += 1831565813;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  var sharedCache = /* @__PURE__ */ new WeakMap();
+  function shared(ctx) {
+    let s = sharedCache.get(ctx);
+    if (s) return s;
+    const sr = ctx.sampleRate;
+    const rnd = mulberry32(28161);
+    const noise = ctx.createBuffer(1, sr, sr);
+    const nd = noise.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = rnd() * 2 - 1;
+    const len = Math.floor(sr * 0.7);
+    const room = ctx.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = room.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const white = rnd() * 2 - 1;
+        lp += (white - lp) * (0.35 - 0.25 * Math.min(1, t / 0.5));
+        d[i] = lp * Math.exp(-t * 7.5) * Math.min(1, t / 4e-3);
+      }
+      const refl = [0.011, 0.019, 0.027, 0.041, 0.053];
+      for (let r = 0; r < refl.length; r++) {
+        const i = Math.floor((refl[r] + ch * 17e-4 * (r + 1)) * sr);
+        if (i < len) d[i] += 0.5 / (r + 1) * (r % 2 ? -1 : 1);
+      }
+      let e = 0;
+      for (let i = 0; i < len; i++) e += d[i] * d[i];
+      const norm = 1 / Math.sqrt(e);
+      for (let i = 0; i < len; i++) d[i] *= norm;
+    }
+    const hlen = Math.floor(sr * 2.6);
+    const hall = ctx.createBuffer(2, hlen, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = hall.getChannelData(ch);
+      let lp = 0, e = 0;
+      for (let i = 0; i < hlen; i++) {
+        const t = i / sr;
+        lp += (rnd() * 2 - 1 - lp) * (0.5 - 0.35 * Math.min(1, t / 2));
+        d[i] = lp * Math.exp(-t * 2.6) * Math.min(1, t / 0.02);
+        e += d[i] * d[i];
+      }
+      const norm = 1 / Math.sqrt(e);
+      for (let i = 0; i < hlen; i++) d[i] *= norm;
+    }
+    s = { noise, room, hall };
+    sharedCache.set(ctx, s);
+    return s;
+  }
+  function env(p, t, g, a, d) {
+    a = Math.max(8e-4, a);
+    d = Math.max(4e-3, d);
+    p.setValueAtTime(0, t);
+    p.linearRampToValueAtTime(g, t + a);
+    p.exponentialRampToValueAtTime(Math.max(1e-4, g * 1e-3), t + a + d);
+    p.linearRampToValueAtTime(0, t + a + d + 4e-3);
+    return t + a + d + 6e-3;
+  }
+  function envHold(p, t, g, a, dur, r) {
+    a = Math.max(2e-3, a);
+    r = Math.max(0.02, Math.min(r, dur - a));
+    p.setValueAtTime(0, t);
+    p.linearRampToValueAtTime(g, t + a);
+    p.setValueAtTime(g, t + dur - r);
+    p.exponentialRampToValueAtTime(Math.max(1e-4, g * 1e-3), t + dur);
+    p.linearRampToValueAtTime(0, t + dur + 5e-3);
+    return t + dur + 8e-3;
+  }
+  function makeKit(ctx, dry, wet, t0, seed, defSend) {
+    const rnd = mulberry32(seed);
+    const { noise } = shared(ctx);
+    const route = (node, send) => {
+      node.connect(dry);
+      const s = send ?? defSend;
+      if (s > 0) {
+        const sg = ctx.createGain();
+        sg.gain.value = s;
+        node.connect(sg);
+        sg.connect(wet);
+      }
+    };
+    const kit = {
+      ctx,
+      t: t0,
+      rnd,
+      r: (a, b) => a + rnd() * (b - a),
+      noise(o) {
+        const t = t0 + (o.at ?? 0);
+        const src = ctx.createBufferSource();
+        src.buffer = noise;
+        const f = ctx.createBiquadFilter();
+        f.type = o.type ?? "bandpass";
+        f.Q.value = o.q ?? 1;
+        f.frequency.setValueAtTime(o.f, t);
+        if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + (o.a ?? 2e-3) + o.dur);
+        const g = ctx.createGain();
+        const end = env(g.gain, t, o.g, o.a ?? 2e-3, o.dur);
+        src.connect(f);
+        let last = f;
+        if (o.am) {
+          const amG = ctx.createGain();
+          amG.gain.value = 0.5;
+          const lfo = ctx.createOscillator();
+          lfo.type = "square";
+          lfo.frequency.value = o.am;
+          const depth = ctx.createGain();
+          depth.gain.value = 0.5;
+          lfo.connect(depth);
+          depth.connect(amG.gain);
+          lfo.start(t);
+          lfo.stop(end);
+          f.connect(amG);
+          last = amG;
+        }
+        last.connect(g);
+        route(g, o.send);
+        const maxOff = Math.max(0, 1 - o.dur - 0.05);
+        src.start(t, rnd() * maxOff);
+        src.stop(end);
+      },
+      tone(o) {
+        const t = t0 + (o.at ?? 0);
+        const osc = ctx.createOscillator();
+        osc.type = o.wave ?? "sine";
+        osc.frequency.setValueAtTime(o.f, t);
+        if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + (o.glide ?? o.dur));
+        if (o.vib) {
+          const lfo = ctx.createOscillator();
+          lfo.frequency.value = o.vib;
+          const depth = ctx.createGain();
+          depth.gain.value = o.vibDepth ?? o.f * 0.02;
+          lfo.connect(depth);
+          depth.connect(osc.frequency);
+          lfo.start(t);
+          lfo.stop(t + (o.a ?? 3e-3) + o.dur + 0.02);
+        }
+        const g = ctx.createGain();
+        const end = env(g.gain, t, o.g, o.a ?? 3e-3, o.dur);
+        if (o.lp) {
+          const f = ctx.createBiquadFilter();
+          f.type = "lowpass";
+          f.frequency.value = o.lp;
+          f.Q.value = 0.5;
+          osc.connect(f);
+          f.connect(g);
+        } else osc.connect(g);
+        route(g, o.send);
+        osc.start(t);
+        osc.stop(end);
+      },
+      metal(o) {
+        const t = t0 + (o.at ?? 0);
+        const ratios = o.ratios ?? [1, 2.76, 5.4, 8.93];
+        const bus = ctx.createGain();
+        bus.gain.value = o.g;
+        ratios.forEach((r, i) => {
+          const fr = o.f * r * (1 + (rnd() - 0.5) * 4e-3);
+          if (fr > ctx.sampleRate * 0.45) return;
+          const osc = ctx.createOscillator();
+          osc.frequency.value = fr;
+          const g = ctx.createGain();
+          const end = env(g.gain, t, 1 / (1 + i * 0.8), 12e-4, o.dur / (1 + i * 0.6));
+          osc.connect(g);
+          g.connect(bus);
+          osc.start(t);
+          osc.stop(end);
+        });
+        route(bus, o.send);
+      },
+      thunk(o) {
+        const t = t0 + (o.at ?? 0);
+        const osc = ctx.createOscillator();
+        osc.frequency.setValueAtTime(o.f, t);
+        osc.frequency.exponentialRampToValueAtTime(o.f2, t + o.dur * 0.6);
+        const g = ctx.createGain();
+        const end = env(g.gain, t, o.g, 2e-3, o.dur);
+        osc.connect(g);
+        route(g, o.send);
+        osc.start(t);
+        osc.stop(end);
+      },
+      pad(o) {
+        const t = t0 + (o.at ?? 0);
+        const g = ctx.createGain();
+        const end = envHold(g.gain, t, o.g, o.a ?? 0.05, o.dur, o.r ?? o.dur * 0.4);
+        const f = ctx.createBiquadFilter();
+        f.type = "lowpass";
+        f.Q.value = o.q ?? 0.7;
+        f.frequency.setValueAtTime(o.lp ?? 4e3, t);
+        if (o.lp2) f.frequency.exponentialRampToValueAtTime(o.lp2, t + o.dur * 0.7);
+        f.connect(g);
+        let lfoDepth = null;
+        if (o.vib) {
+          const lfo = ctx.createOscillator();
+          lfo.frequency.value = o.vib;
+          lfoDepth = ctx.createGain();
+          lfoDepth.gain.value = o.vibDepth ?? 8;
+          lfo.connect(lfoDepth);
+          lfo.start(t);
+          lfo.stop(end);
+        }
+        const det = o.detune ?? 7;
+        const per = 1 / Math.sqrt(o.freqs.length * 2);
+        for (const fr of o.freqs) for (const sgn of [-1, 1]) {
+          const osc = ctx.createOscillator();
+          osc.type = o.wave ?? "sawtooth";
+          osc.frequency.value = fr;
+          osc.detune.value = sgn * det + (rnd() - 0.5) * 2;
+          if (lfoDepth) lfoDepth.connect(osc.detune);
+          const og = ctx.createGain();
+          og.gain.value = per;
+          osc.connect(og);
+          og.connect(f);
+          osc.start(t);
+          osc.stop(end);
+        }
+        route(g, o.send);
+      },
+      click(o) {
+        kit.noise({ at: o.at, dur: o.dur ?? 7e-3, f: o.f, q: o.q ?? 2, g: o.g, a: 8e-4, send: o.send });
+      }
+    };
+    return kit;
+  }
+  var FAMILY_SEND = { A: 0.22, B: 0.06, C: 0.04, D: 0.12 };
+  var RECIPES = {
+    hover: {
+      A: { name: "Steel tick", desc: "short filtered noise burst, like a fingernail tapping a railing", play: (k) => {
+        k.click({ f: 3600, q: 3, g: 0.9, dur: 0.012 });
+        k.metal({ f: 2350, ratios: [1, 2.76], dur: 0.06, g: 0.12 });
+      } },
+      B: { name: "Paper flick", desc: "the soft brush of a page corner under a thumb", play: (k) => {
+        k.noise({ dur: 0.035, f: 2200, f2: 4200, q: 0.8, g: 0.8, a: 4e-3 });
+      } },
+      C: { name: "CRT tick", desc: "a muted square blip through a dull low-pass, like an old cursor", play: (k) => {
+        k.tone({ f: 880, dur: 0.028, wave: "square", lp: 1700, g: 0.5, a: 2e-3 });
+      } },
+      D: { name: "Key tap", desc: "one key touching the ring, tiny and bright", play: (k) => {
+        k.click({ f: 4200, q: 3, g: 0.4, dur: 5e-3 });
+        k.metal({ f: 3100, ratios: [1, 2.3, 3.9], dur: 0.1, g: 0.35 });
+      } }
+    },
+    click: {
+      A: { name: "Bolt thunk", desc: "a low thump with a short steel ring, like slapping a cell door bar", play: (k) => {
+        k.thunk({ f: 150, f2: 60, dur: 0.12, g: 0.9 });
+        k.noise({ dur: 0.05, f: 900, type: "lowpass", g: 0.5 });
+        k.metal({ f: 520, dur: 0.22, g: 0.12 });
+      } },
+      B: { name: "Rubber stamp", desc: "a dull stamp thunk onto paper and ink pad", play: (k) => {
+        k.noise({ dur: 0.02, f: 3200, type: "highpass", g: 0.25 });
+        k.thunk({ f: 115, f2: 55, dur: 0.1, g: 0.9 });
+        k.noise({ dur: 0.05, f: 1200, q: 0.7, g: 0.6 });
+      } },
+      C: { name: "Relay clack", desc: "a terminal relay closing, then a short low beep", play: (k) => {
+        k.click({ f: 2500, q: 1.5, g: 0.7, dur: 8e-3 });
+        k.tone({ at: 0.015, f: 440, dur: 0.06, wave: "square", lp: 1200, g: 0.35 });
+      } },
+      D: { name: "Lock turn", desc: "two tumbler clicks and a latch dropping", play: (k) => {
+        k.click({ f: 3e3, q: 4, g: 0.6 });
+        k.click({ at: 0.045, f: 2500, q: 4, g: 0.6 });
+        k.thunk({ at: 0.05, f: 220, f2: 90, dur: 0.06, g: 0.6 });
+        k.metal({ at: 0.05, f: 1800, dur: 0.08, g: 0.15 });
+      } }
+    },
+    back: {
+      A: { name: "Railing step-down", desc: "two descending steel taps", play: (k) => {
+        k.click({ f: 3e3, q: 3, g: 0.5 });
+        k.metal({ f: 1600, dur: 0.08, g: 0.3 });
+        k.click({ at: 0.065, f: 2400, q: 3, g: 0.4 });
+        k.metal({ at: 0.065, f: 1150, dur: 0.1, g: 0.3 });
+      } },
+      B: { name: "Clip release", desc: "a clipboard clip lifting and paper sliding out", play: (k) => {
+        k.click({ f: 3200, q: 3, g: 0.6 });
+        k.metal({ f: 2600, ratios: [1, 2.1], dur: 0.04, g: 0.15 });
+        k.noise({ at: 0.02, dur: 0.08, f: 1800, f2: 900, q: 0.8, g: 0.5, a: 0.01 });
+      } },
+      C: { name: "CRT step-down", desc: "a two-step falling blip, muffled", play: (k) => {
+        k.tone({ f: 660, dur: 0.04, wave: "square", lp: 1400, g: 0.4 });
+        k.tone({ at: 0.055, f: 440, dur: 0.05, wave: "square", lp: 1200, g: 0.4 });
+      } },
+      D: { name: "Key withdrawn", desc: "a key scraping out of a lock, ending in a click", play: (k) => {
+        k.noise({ dur: 0.08, f: 5e3, f2: 2500, q: 4, g: 0.6, a: 8e-3 });
+        k.click({ at: 0.09, f: 2800, q: 4, g: 0.6 });
+      } }
+    },
+    tab: {
+      A: { name: "Sliding plate", desc: "a short steel slide that stops on a click, like a door hatch", play: (k) => {
+        k.noise({ dur: 0.06, f: 1800, f2: 3200, q: 2, g: 0.6, a: 0.01 });
+        k.click({ at: 0.07, f: 2200, q: 3, g: 0.7 });
+        k.metal({ at: 0.07, f: 900, dur: 0.08, g: 0.1 });
+      } },
+      B: { name: "Page turn", desc: "a quick paper flip in a journal", play: (k) => {
+        k.noise({ dur: 0.08, f: 1500, f2: 5e3, q: 0.6, g: 0.8, a: 0.012 });
+        k.noise({ at: 0.07, dur: 0.03, f: 300, type: "lowpass", g: 0.4 });
+      } },
+      C: { name: "Channel flip", desc: "a CRT channel click with a breath of static", play: (k) => {
+        k.click({ f: 1800, q: 1.2, g: 0.6 });
+        k.noise({ dur: 0.05, f: 5e3, type: "highpass", g: 0.15 });
+        k.tone({ at: 6e-3, f: 1200, dur: 0.02, lp: 2400, g: 0.25 });
+      } },
+      D: { name: "Ring shift", desc: "keys shifting over on the ring", play: (k) => {
+        const fs = [2800, 3400, 4100];
+        fs.forEach((f, i) => k.metal({ at: i * 0.025 + k.r(0, 0.01), f: f * k.r(0.97, 1.03), ratios: [1, 2.3, 3.9], dur: 0.09, g: 0.25 }));
+      } }
+    },
+    open: {
+      A: { name: "Locker door", desc: "a latch releases and a hollow steel door swings", play: (k) => {
+        k.click({ f: 2e3, q: 3, g: 0.6 });
+        k.metal({ at: 0.02, f: 310, ratios: [1, 2.32, 4.25, 6.63], dur: 0.35, g: 0.3, send: 0.35 });
+        k.noise({ at: 0.02, dur: 0.18, f: 600, type: "lowpass", g: 0.35, a: 0.02 });
+      } },
+      B: { name: "Folder open", desc: "a cardboard flap lifts and paper settles", play: (k) => {
+        k.thunk({ f: 180, f2: 120, dur: 0.05, g: 0.4 });
+        k.noise({ dur: 0.16, f: 800, f2: 2400, q: 0.7, g: 0.7, a: 0.02 });
+      } },
+      C: { name: "Terminal wake", desc: "a soft rising tone with a hiss of CRT warm-up", play: (k) => {
+        k.tone({ f: 220, f2: 440, dur: 0.18, wave: "triangle", lp: 1500, g: 0.6, a: 0.015 });
+        k.noise({ dur: 0.15, f: 6e3, type: "highpass", g: 0.08, a: 0.02 });
+      } },
+      D: { name: "Padlock open", desc: "a key turns and the shackle pops free", play: (k) => {
+        k.click({ f: 3500, q: 4, g: 0.5 });
+        k.metal({ f: 2200, dur: 0.05, g: 0.15 });
+        k.thunk({ at: 0.035, f: 300, f2: 150, dur: 0.05, g: 0.5 });
+        k.metal({ at: 0.035, f: 1400, ratios: [1, 2.6, 4.7], dur: 0.15, g: 0.3 });
+      } }
+    },
+    close: {
+      A: { name: "Locker shut", desc: "a hollow steel slam, damped by a hand", play: (k) => {
+        k.thunk({ f: 120, f2: 50, dur: 0.15, g: 0.9, send: 0.35 });
+        k.metal({ f: 260, ratios: [1, 2.32, 4.25], dur: 0.2, g: 0.2 });
+        k.noise({ dur: 0.07, f: 1500, type: "lowpass", g: 0.4 });
+      } },
+      B: { name: "Folder clap", desc: "a cardboard folder clapped shut", play: (k) => {
+        k.noise({ dur: 0.055, f: 900, q: 0.8, g: 0.8, a: 2e-3 });
+        k.thunk({ f: 140, f2: 80, dur: 0.08, g: 0.6 });
+      } },
+      C: { name: "Terminal sleep", desc: "a falling tone into a soft relay click", play: (k) => {
+        k.tone({ f: 440, f2: 180, dur: 0.15, wave: "triangle", lp: 1400, g: 0.6 });
+        k.click({ at: 0.15, f: 2200, q: 1.5, g: 0.3 });
+      } },
+      D: { name: "Padlock snap", desc: "a shackle pressed home and clicked shut", play: (k) => {
+        k.click({ f: 4e3, q: 4, g: 0.5 });
+        k.click({ at: 0.02, f: 2200, q: 3, g: 0.6 });
+        k.metal({ at: 0.02, f: 2600, dur: 0.07, g: 0.15 });
+        k.thunk({ at: 0.02, f: 250, f2: 120, dur: 0.06, g: 0.5 });
+      } }
+    },
+    error: {
+      A: { name: "Dead bolt", desc: "two dull knocks of a handle that will not give", play: (k) => {
+        [0, 0.09].forEach((at) => {
+          k.thunk({ at, f: 95, f2: 60, dur: 0.08, g: 0.9 });
+          k.noise({ at, dur: 0.04, f: 800, type: "lowpass", g: 0.5 });
+          k.metal({ at, f: 400, dur: 0.07, g: 0.1 });
+        });
+      } },
+      B: { name: "Rejected", desc: "a double stamp on a denied form", play: (k) => {
+        [0, 0.11].forEach((at) => {
+          k.thunk({ at, f: 100, f2: 50, dur: 0.08, g: 0.9 });
+          k.noise({ at, dur: 0.04, f: 900, q: 0.7, g: 0.5 });
+        });
+      } },
+      C: { name: "Terminal buzz", desc: "a low muted square-wave buzz with a slight beat", play: (k) => {
+        k.tone({ f: 110, dur: 0.17, wave: "square", lp: 700, g: 0.45, a: 6e-3 });
+        k.tone({ f: 116.5, dur: 0.17, wave: "square", lp: 700, g: 0.45, a: 6e-3 });
+      } },
+      D: { name: "Locked handle", desc: "a handle jiggled against a locked latch", play: (k) => {
+        [0, 0.05, 0.1].forEach((at, i) => {
+          k.click({ at, f: 1500 + i * 120, q: 3, g: 0.6 });
+          k.metal({ at, f: 900 * k.r(0.95, 1.05), dur: 0.05, g: 0.15 });
+        });
+        k.thunk({ at: 0.1, f: 140, f2: 80, dur: 0.06, g: 0.4 });
+      } }
+    },
+    info: {
+      A: { name: "Pipe knock", desc: "one soft knock on a steel pipe down the hall", play: (k) => {
+        k.thunk({ f: 210, f2: 150, dur: 0.05, g: 0.3 });
+        k.metal({ f: 700, ratios: [1, 2, 2.98, 4.1], dur: 0.4, g: 0.3, send: 0.35 });
+      } },
+      B: { name: "Muted bell", desc: "a typewriter margin bell, dulled with a thumb", play: (k) => {
+        k.click({ f: 2400, q: 2, g: 0.2 });
+        k.metal({ f: 2100, ratios: [1, 2.76, 5.4], dur: 0.45, g: 0.3 });
+      } },
+      C: { name: "Terminal notice", desc: "two soft low beeps from an old terminal", play: (k) => {
+        k.tone({ f: 660, dur: 0.06, wave: "triangle", lp: 1800, g: 0.45 });
+        k.tone({ at: 0.09, f: 880, dur: 0.08, wave: "triangle", lp: 1800, g: 0.45 });
+      } },
+      D: { name: "Key on hook", desc: "a key hung on a hook, a brief ring", play: (k) => {
+        k.click({ f: 3e3, q: 3, g: 0.3 });
+        k.metal({ f: 1900, ratios: [1, 2.6, 4.7], dur: 0.28, g: 0.3 });
+        k.metal({ at: 0.035, f: 2700, ratios: [1, 2.3], dur: 0.15, g: 0.15 });
+      } }
+    },
+    good: {
+      A: { name: "Coin on steel", desc: "a coin dropped on a steel tray, bouncing twice", play: (k) => {
+        [0, 0.075, 0.125].forEach((at, i) => k.metal({ at, f: 4200 * (1 + i * 0.01), ratios: [1, 1.51, 2.31], dur: 0.3 / (i + 1), g: 0.4 / (i + 1) }));
+      } },
+      B: { name: "Cash count", desc: "banknotes riffled, then squared on the desk", play: (k) => {
+        for (let i = 0; i < 4; i++) k.noise({ at: i * 0.045, dur: 0.028, f: 3500 * k.r(0.9, 1.1), q: 1, g: 0.6, a: 3e-3 });
+        k.thunk({ at: 0.19, f: 160, f2: 90, dur: 0.06, g: 0.5 });
+        k.noise({ at: 0.19, dur: 0.03, f: 1500, q: 0.7, g: 0.4 });
+      } },
+      C: { name: "Terminal accept", desc: "a soft rising major third, muffled and short", play: (k) => {
+        k.tone({ f: 523, dur: 0.08, wave: "triangle", lp: 2e3, g: 0.45 });
+        k.tone({ at: 0.09, f: 659, dur: 0.18, wave: "triangle", lp: 2e3, g: 0.45 });
+      } },
+      D: { name: "Key-ring jingle", desc: "a short jingle of a guard's key ring", play: (k) => {
+        for (let i = 0; i < 7; i++) k.metal({ at: k.r(0, 0.17), f: k.r(2500, 5200), ratios: [1, 2.3, 3.9], dur: k.r(0.08, 0.16), g: 0.22 });
+        k.noise({ dur: 0.18, f: 6e3, q: 1, g: 0.1, a: 0.02 });
+      } }
+    },
+    bad: {
+      A: { name: "Bars struck", desc: "a low knock on steel bars with a long cold ring", play: (k) => {
+        k.thunk({ f: 85, f2: 50, dur: 0.15, g: 0.8 });
+        k.metal({ f: 180, ratios: [1, 2.76, 5.4, 8.93], dur: 0.9, g: 0.35, send: 0.45 });
+      } },
+      B: { name: "Write-up", desc: "a heavy stamp, then a hard pen scratch", play: (k) => {
+        k.thunk({ f: 90, f2: 45, dur: 0.14, g: 0.9 });
+        k.noise({ dur: 0.04, f: 900, q: 0.7, g: 0.4 });
+        k.noise({ at: 0.13, dur: 0.17, f: 2e3, f2: 3500, q: 2, g: 0.45, a: 0.01, am: 38 });
+      } },
+      C: { name: "Warning blip", desc: "a muted, low two-tone warning", play: (k) => {
+        k.tone({ f: 330, dur: 0.1, wave: "square", lp: 900, g: 0.45 });
+        k.tone({ at: 0.12, f: 247, dur: 0.16, wave: "square", lp: 900, g: 0.45 });
+      } },
+      D: { name: "Cell bolt", desc: "a heavy bolt slid and thrown home", play: (k) => {
+        k.noise({ dur: 0.09, f: 1200, type: "lowpass", g: 0.5, a: 0.03 });
+        k.click({ at: 0.09, f: 2200, q: 2, g: 0.6 });
+        k.thunk({ at: 0.09, f: 75, f2: 45, dur: 0.2, g: 0.9, send: 0.3 });
+        k.metal({ at: 0.09, f: 600, dur: 0.3, g: 0.15 });
+      } }
+    },
+    pickup: {
+      A: { name: "Pocketed", desc: "a cloth rustle with a small metal tick", play: (k) => {
+        k.noise({ dur: 0.09, f: 1500, q: 0.7, g: 0.6, a: 0.02 });
+        k.metal({ at: 0.05, f: 3e3, ratios: [1, 2.4], dur: 0.05, g: 0.2 });
+      } },
+      B: { name: "Paper slip", desc: "a folded note slid into a pocket", play: (k) => {
+        k.noise({ dur: 0.11, f: 3500, f2: 1800, q: 0.6, g: 0.8, a: 0.015 });
+      } },
+      C: { name: "Item logged", desc: "a quick upward terminal blip", play: (k) => {
+        k.tone({ f: 523, f2: 784, glide: 0.04, dur: 0.06, wave: "square", lp: 1600, g: 0.4 });
+      } },
+      D: { name: "Keys grabbed", desc: "a small jangle closed in the hand", play: (k) => {
+        for (let i = 0; i < 3; i++) k.metal({ at: i * 0.02 + k.r(0, 0.01), f: k.r(2600, 4200), ratios: [1, 2.3, 3.9], dur: 0.06, g: 0.25 });
+        k.noise({ at: 0.04, dur: 0.05, f: 1500, q: 0.8, g: 0.35 });
+      } }
+    },
+    craft: {
+      A: { name: "Workbench", desc: "two hammer taps on a steel bench", play: (k) => {
+        [0, 0.12].forEach((at) => {
+          k.thunk({ at, f: 220, f2: 120, dur: 0.05, g: 0.6 });
+          k.metal({ at, f: 1300, ratios: [1, 2.76, 5.4], dur: 0.15, g: 0.25 });
+          k.click({ at, f: 3e3, q: 2, g: 0.3 });
+        });
+      } },
+      B: { name: "Taped up", desc: "a strip of tape ripped, then pressed down", play: (k) => {
+        k.noise({ dur: 0.16, f: 3e3, f2: 2200, q: 0.5, g: 0.7, a: 0.01, am: 55 });
+        k.thunk({ at: 0.2, f: 150, f2: 90, dur: 0.06, g: 0.5 });
+        k.noise({ at: 0.2, dur: 0.04, f: 1200, q: 0.7, g: 0.3 });
+      } },
+      C: { name: "Assembled", desc: "a three-step soft rising terminal tone", play: (k) => {
+        [392, 523, 659].forEach((f, i) => k.tone({ at: i * 0.07, f, dur: i === 2 ? 0.16 : 0.06, wave: "triangle", lp: 1900, g: 0.4 }));
+      } },
+      D: { name: "Rigged", desc: "a screw ratcheted tight, then a latch snapped", play: (k) => {
+        for (let i = 0; i < 4; i++) k.click({ at: i * 0.032, f: 3200 + i * 150, q: 5, g: 0.45 });
+        k.click({ at: 0.17, f: 2e3, q: 3, g: 0.6 });
+        k.thunk({ at: 0.17, f: 260, f2: 130, dur: 0.05, g: 0.5 });
+        k.metal({ at: 0.17, f: 1700, dur: 0.1, g: 0.15 });
+      } }
+    },
+    type: {
+      A: { name: "Steel key", desc: "a tiny tick with a low body, like a cash-register key", play: (k) => {
+        k.click({ f: 3500 * k.r(0.92, 1.08), q: 2, g: 0.6 });
+        k.thunk({ f: 260 * k.r(0.95, 1.05), f2: 160, dur: 0.03, g: 0.4 });
+      } },
+      B: { name: "Typewriter key", desc: "a type bar striking the platen, slightly varied each letter", play: (k) => {
+        k.click({ f: 2600 * k.r(0.9, 1.1), q: 2, g: 0.6 });
+        k.noise({ dur: 0.022, f: 1200 * k.r(0.9, 1.1), q: 1, g: 0.35 });
+        k.thunk({ f: 180 * k.r(0.95, 1.05), f2: 120, dur: 0.03, g: 0.35 });
+      } },
+      C: { name: "Teletype", desc: "a muted terminal tick, very quiet in the mix", play: (k) => {
+        k.tone({ f: 1400 * k.r(0.97, 1.03), dur: 0.012, wave: "square", lp: 2500, g: 0.35, a: 1e-3 });
+        k.click({ f: 5e3, q: 1, g: 0.15, dur: 4e-3 });
+      } },
+      D: { name: "Key tooth", desc: "a tiny metallic tink, like keys brushed together", play: (k) => {
+        k.click({ f: 5e3, q: 3, g: 0.3, dur: 4e-3 });
+        k.metal({ f: 4e3 * k.r(0.9, 1.1), ratios: [1, 2.3], dur: 0.04, g: 0.3 });
+      } }
+    },
+    save: {
+      A: { name: "Filing cabinet", desc: "a steel drawer rolls shut and thuds home", play: (k) => {
+        k.noise({ dur: 0.22, f: 900, f2: 1400, q: 1.5, g: 0.45, a: 0.04, am: 24 });
+        k.thunk({ at: 0.25, f: 110, f2: 60, dur: 0.12, g: 0.9, send: 0.3 });
+        k.metal({ at: 0.25, f: 400, ratios: [1, 2.32, 4.25], dur: 0.2, g: 0.15 });
+      } },
+      B: { name: "Ledger entry", desc: "a carriage return ratchet, a muted bell and a stamp", play: (k) => {
+        for (let i = 0; i < 6; i++) k.click({ at: i * 0.025, f: 2600, q: 3, g: 0.35 });
+        k.metal({ at: 0.02, f: 2100, ratios: [1, 2.76, 5.4], dur: 0.25, g: 0.15 });
+        k.thunk({ at: 0.22, f: 110, f2: 55, dur: 0.1, g: 0.8 });
+        k.noise({ at: 0.22, dur: 0.04, f: 1200, q: 0.7, g: 0.4 });
+      } },
+      C: { name: "Tape write", desc: "soft drive-head chatter, then a confirm beep", play: (k) => {
+        for (let i = 0; i < 6; i++) k.click({ at: i * 0.035 + k.r(0, 0.012), f: k.r(1500, 3e3), q: 1.5, g: 0.4 });
+        k.tone({ at: 0.27, f: 880, dur: 0.07, wave: "triangle", lp: 1800, g: 0.45 });
+      } },
+      D: { name: "Lockbox", desc: "a key turned twice and a steel box locked", play: (k) => {
+        k.click({ f: 3e3, q: 4, g: 0.5 });
+        k.click({ at: 0.06, f: 2700, q: 4, g: 0.5 });
+        k.thunk({ at: 0.12, f: 200, f2: 90, dur: 0.08, g: 0.7 });
+        k.metal({ at: 0.12, f: 1100, ratios: [1, 2.6, 4.7], dur: 0.2, g: 0.2 });
+        for (let i = 0; i < 3; i++) k.metal({ at: 0.15 + k.r(0, 0.08), f: k.r(2800, 4500), ratios: [1, 2.3], dur: 0.06, g: 0.1 });
+      } }
+    },
+    slider: {
+      A: { name: "Detent", desc: "a tiny steel detent click", play: (k) => {
+        k.click({ f: 3e3, q: 4, g: 0.6, dur: 8e-3 });
+        k.metal({ f: 2600, ratios: [1], dur: 0.02, g: 0.1 });
+      } },
+      B: { name: "Pencil tick", desc: "a pencil tapped on paper", play: (k) => {
+        k.click({ f: 1800, q: 1, g: 0.6 });
+        k.noise({ dur: 0.015, f: 900, q: 1, g: 0.3 });
+      } },
+      C: { name: "Knob step", desc: "a muted CRT dial step", play: (k) => {
+        k.tone({ f: 1e3, dur: 0.014, wave: "square", lp: 1800, g: 0.45, a: 1e-3 });
+      } },
+      D: { name: "Dial tumbler", desc: "a combination-lock dial tick", play: (k) => {
+        k.click({ f: 4500, q: 6, g: 0.6, dur: 6e-3 });
+        k.metal({ f: 3600, ratios: [1, 2.3], dur: 0.02, g: 0.12 });
+      } }
+    },
+    pauseIn: {
+      A: { name: "Shutter down", desc: "a heavy steel shutter muffling down onto concrete", play: (k) => {
+        k.noise({ dur: 0.22, f: 2e3, f2: 300, type: "lowpass", q: 1, g: 0.6, a: 0.03 });
+        k.thunk({ at: 0.2, f: 100, f2: 50, dur: 0.14, g: 0.8, send: 0.35 });
+      } },
+      B: { name: "Clipboard down", desc: "a clipboard set face down on a desk", play: (k) => {
+        k.click({ f: 2600, q: 1.5, g: 0.4 });
+        k.thunk({ f: 160, f2: 90, dur: 0.08, g: 0.7 });
+        k.noise({ dur: 0.05, f: 1500, q: 0.7, g: 0.45 });
+      } },
+      C: { name: "Screen dim", desc: "a falling CRT tone over a faint mains hum", play: (k) => {
+        k.tone({ f: 520, f2: 260, dur: 0.24, wave: "triangle", lp: 1500, g: 0.45, a: 0.01 });
+        k.tone({ f: 120, dur: 0.28, wave: "sine", g: 0.2, a: 0.03 });
+      } },
+      D: { name: "Key in", desc: "a key slides into a lock and turns", play: (k) => {
+        k.noise({ dur: 0.07, f: 3e3, f2: 5e3, q: 3, g: 0.5, a: 0.01 });
+        k.click({ at: 0.09, f: 3e3, q: 4, g: 0.55 });
+        k.click({ at: 0.14, f: 2500, q: 4, g: 0.55 });
+        k.thunk({ at: 0.14, f: 220, f2: 100, dur: 0.06, g: 0.5 });
+      } }
+    },
+    pauseOut: {
+      A: { name: "Shutter up", desc: "a steel shutter lifting, ending on a catch", play: (k) => {
+        k.noise({ dur: 0.2, f: 300, f2: 2500, type: "lowpass", q: 1, g: 0.5, a: 0.06 });
+        k.click({ at: 0.24, f: 2200, q: 3, g: 0.6 });
+        k.metal({ at: 0.24, f: 800, dur: 0.12, g: 0.12 });
+      } },
+      B: { name: "Clipboard up", desc: "a clip snaps and a page lifts", play: (k) => {
+        k.click({ f: 3200, q: 3, g: 0.6 });
+        k.metal({ f: 2600, ratios: [1, 2.1], dur: 0.04, g: 0.15 });
+        k.noise({ at: 0.02, dur: 0.08, f: 2e3, f2: 3500, q: 0.7, g: 0.5, a: 0.03 });
+      } },
+      C: { name: "Screen wake", desc: "a rising CRT tone, warming up", play: (k) => {
+        k.tone({ f: 260, f2: 520, dur: 0.2, wave: "triangle", lp: 1500, g: 0.5, a: 0.02 });
+        k.noise({ dur: 0.18, f: 6e3, type: "highpass", g: 0.06, a: 0.05 });
+      } },
+      D: { name: "Key out", desc: "a key turned back and pulled out", play: (k) => {
+        k.click({ f: 2500, q: 4, g: 0.55 });
+        k.click({ at: 0.05, f: 3e3, q: 4, g: 0.55 });
+        k.noise({ at: 0.08, dur: 0.07, f: 5e3, f2: 2800, q: 3, g: 0.5, a: 8e-3 });
+      } }
+    }
+  };
+  var TRIMS = {
+    hover_A: 0.9003,
+    hover_B: 0.6996,
+    hover_C: 0.6481,
+    hover_D: 0.5503,
+    click_A: 0.344,
+    click_B: 0.4172,
+    click_C: 0.919,
+    click_D: 0.4809,
+    back_A: 0.5481,
+    back_B: 1.5767,
+    back_C: 0.7799,
+    back_D: 1.7383,
+    tab_A: 1.3653,
+    tab_B: 1.0962,
+    tab_C: 1.1473,
+    tab_D: 0.7639,
+    open_A: 0.6125,
+    open_B: 1.0657,
+    open_C: 0.5613,
+    open_D: 0.3954,
+    close_A: 0.3163,
+    close_B: 0.5185,
+    close_C: 0.6174,
+    close_D: 0.5353,
+    error_A: 0.3645,
+    error_B: 0.3936,
+    error_C: 0.2921,
+    error_D: 0.7363,
+    info_A: 0.4767,
+    info_B: 0.6473,
+    info_C: 0.8283,
+    info_D: 0.6474,
+    good_A: 0.4862,
+    good_B: 0.6667,
+    good_C: 0.8129,
+    good_D: 0.5516,
+    bad_A: 0.2805,
+    bad_B: 0.4469,
+    bad_C: 0.6429,
+    bad_D: 0.2815,
+    pickup_A: 1.14,
+    pickup_B: 0.6199,
+    pickup_C: 0.7586,
+    pickup_D: 0.775,
+    craft_A: 0.4321,
+    craft_B: 0.6565,
+    craft_C: 0.9217,
+    craft_D: 0.5872,
+    type_A: 0.9638,
+    type_B: 0.9575,
+    type_C: 0.8394,
+    type_D: 0.8126,
+    save_A: 0.3397,
+    save_B: 0.4854,
+    save_C: 0.842,
+    save_D: 0.4075,
+    slider_A: 2.407,
+    slider_B: 1.7237,
+    slider_C: 0.7116,
+    slider_D: 1.8134,
+    pauseIn_A: 0.3696,
+    pauseIn_B: 0.5109,
+    pauseIn_C: 0.7466,
+    pauseIn_D: 0.7988,
+    pauseOut_A: 1.5068,
+    pauseOut_B: 1.0773,
+    pauseOut_C: 0.7433,
+    pauseOut_D: 2.0226
+  };
+  var EVENT_LEVEL_DB = {
+    hover: -5,
+    type: -7,
+    slider: -5,
+    tab: -2,
+    pickup: -1
+  };
+  var TARGET_PEAK_DB = -9;
+  var MAX_DURATION = 1.8;
+  function renderRecipe(ctx, dest, event, variant, when = ctx.currentTime, seed = Math.random() * 2 ** 31 | 0, mix = true) {
+    const recipe = RECIPES[event]?.[variant];
+    if (!recipe) return;
+    const trim = ctx.createGain();
+    const levelDb = mix ? EVENT_LEVEL_DB[event] ?? 0 : 0;
+    trim.gain.value = (TRIMS[`${event}_${variant}`] ?? 1) * Math.pow(10, levelDb / 20);
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 30;
+    hp.Q.value = 0.7;
+    trim.connect(hp);
+    hp.connect(dest);
+    const conv = ctx.createConvolver();
+    conv.normalize = false;
+    conv.buffer = shared(ctx).room;
+    conv.connect(trim);
+    const kit = makeKit(ctx, trim, conv, when, seed, FAMILY_SEND[variant]);
+    recipe.play(kit);
+    if (typeof AudioContext !== "undefined" && ctx instanceof AudioContext) {
+      setTimeout(() => {
+        try {
+          hp.disconnect();
+          conv.disconnect();
+        } catch {
+        }
+      }, (when - ctx.currentTime + MAX_DURATION) * 1e3 + 200);
+    }
+  }
+  var INTRO_CUES = ["launch", "trail", "reveal", "alien", "end"];
+  var INTRO_TIMELINE = {
+    launch: 0,
+    trail: 1.3,
+    reveal: 4.2,
+    alien: 6,
+    end: 7.3
+  };
+  var INTRO_LENGTH = 10;
+  var INTRO_CUE_LABELS = {
+    launch: "Launch (rocket ignition)",
+    trail: "Trail (exhaust writes ARDZA)",
+    reveal: "Reveal (STUDIOS fades in)",
+    alien: "Alien gag",
+    end: "End (out to menu)"
+  };
+  var mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  var INTRO_STINGERS = {
+    A: {
+      name: "Retro synth",
+      send: 0.3,
+      level: { trail: 8, alien: 8, end: 2 },
+      desc: "80s sci-fi: rising saw bass and noise whoosh, a square-wave arpeggio trail, a big detuned pad chord and a warbling alien blip",
+      cues: {
+        launch: (k) => {
+          k.thunk({ f: 90, f2: 40, dur: 0.5, g: 0.7 });
+          k.noise({ dur: 1.5, f: 200, f2: 5e3, type: "lowpass", q: 4, g: 0.5, a: 0.9 });
+          k.tone({ f: 55, f2: 110, glide: 1.4, dur: 1.4, wave: "sawtooth", lp: 700, g: 0.35, a: 0.4 });
+        },
+        trail: (k) => {
+          const notes = [62, 66, 69, 73, 74, 78, 81, 85];
+          for (let i = 0; i < 20; i++) {
+            k.tone({ at: i * 0.12, f: mtof(notes[i % notes.length] + (i >= 8 ? 12 : 0) * (i % 2)), dur: 0.1, wave: "square", lp: 3200, g: 0.12 + i * 4e-3, a: 4e-3 });
+          }
+          k.noise({ dur: 2.4, f: 7e3, type: "highpass", g: 0.05, a: 0.8 });
+        },
+        reveal: (k) => {
+          k.thunk({ f: 80, f2: 40, dur: 0.6, g: 0.8 });
+          k.noise({ dur: 0.4, f: 3e3, q: 0.5, g: 0.2 });
+          k.pad({ freqs: [50, 57, 62, 66, 69].map(mtof), dur: 2.6, g: 0.55, a: 0.02, r: 1.6, lp: 600, lp2: 4e3, q: 2, detune: 12 });
+        },
+        alien: (k) => {
+          k.tone({ f: 900, f2: 1500, glide: 0.25, dur: 0.3, wave: "square", lp: 2500, g: 0.25, vib: 14, vibDepth: 120 });
+          k.tone({ at: 0.36, f: 1300, dur: 0.06, wave: "square", lp: 2500, g: 0.22 });
+          k.tone({ at: 0.45, f: 1700, dur: 0.06, wave: "square", lp: 2500, g: 0.22 });
+        },
+        end: (k) => {
+          k.pad({ freqs: [38, 45].map(mtof), dur: 1.6, g: 0.3, a: 0.3, r: 1, lp: 400, lp2: 150, wave: "sawtooth" });
+        }
+      }
+    },
+    B: {
+      name: "Orchestral swell",
+      send: 0.4,
+      level: { alien: 6 },
+      desc: "timpani roll and swelling strings under the launch, glockenspiel sparkles on the trail, a brass and cymbal hit on the reveal, a slide-whistle alien",
+      cues: {
+        launch: (k) => {
+          for (let i = 0; i < 14; i++) k.thunk({ at: i * 0.09, f: 95, f2: 70, dur: 0.18, g: 0.15 + i * 0.04 });
+          k.noise({ dur: 1.3, f: 300, f2: 2500, type: "lowpass", g: 0.3, a: 1 });
+          k.pad({ freqs: [45, 52].map(mtof), dur: 1.6, g: 0.25, a: 1.1, r: 0.4, lp: 900, vib: 5, vibDepth: 6 });
+        },
+        trail: (k) => {
+          const notes = [81, 84, 88, 86, 89, 93, 91, 96];
+          notes.forEach((m, i) => k.metal({ at: i * 0.3, f: mtof(m), ratios: [1, 4, 10.1], dur: 0.9, g: 0.2 }));
+          k.pad({ freqs: [57, 60, 64, 69].map(mtof), dur: 2.9, g: 0.3, a: 2, r: 0.6, lp: 1600, vib: 5, vibDepth: 8 });
+        },
+        reveal: (k) => {
+          k.thunk({ f: 75, f2: 50, dur: 0.8, g: 0.8 });
+          k.noise({ dur: 1.6, f: 6e3, type: "highpass", g: 0.2, a: 4e-3 });
+          k.pad({ freqs: [46, 53, 58, 62, 65].map(mtof), dur: 2.4, g: 0.6, a: 0.04, r: 1.6, lp: 700, lp2: 2600, q: 1.2, detune: 6, vib: 5, vibDepth: 5 });
+        },
+        alien: (k) => {
+          k.tone({ f: 600, f2: 1600, glide: 0.35, dur: 0.35, wave: "sine", g: 0.35, vib: 7, vibDepth: 25 });
+          k.tone({ at: 0.4, f: 1600, f2: 500, glide: 0.3, dur: 0.3, wave: "sine", g: 0.35, vib: 7, vibDepth: 25 });
+          k.metal({ at: 0.72, f: mtof(93), ratios: [1, 4], dur: 0.5, g: 0.18 });
+        },
+        end: (k) => {
+          k.pad({ freqs: [46, 53, 58].map(mtof), dur: 1.8, g: 0.3, a: 0.4, r: 1.2, lp: 900, lp2: 300, vib: 5, vibDepth: 5 });
+        }
+      }
+    },
+    C: {
+      name: "Lo-fi playful",
+      send: 0.2,
+      level: { launch: 2, trail: 7, alien: 6, end: 5 },
+      desc: 'a wobbly slide-whistle launch, bouncy marimba plinks on the trail, a strummed toy chord reveal, and a "bleep-blorp" alien with a pop',
+      cues: {
+        launch: (k) => {
+          k.noise({ dur: 0.9, f: 500, f2: 3e3, q: 1.2, g: 0.4, a: 0.2, am: 18 });
+          k.tone({ at: 0.1, f: 300, f2: 1200, glide: 1, dur: 1, wave: "sine", g: 0.35, a: 0.05, vib: 6, vibDepth: 15 });
+          k.thunk({ f: 120, f2: 60, dur: 0.2, g: 0.6 });
+        },
+        trail: (k) => {
+          const notes = [72, 74, 76, 79, 81, 79, 84, 86, 88, 91];
+          notes.forEach((m, i) => {
+            const at = i * 0.24 + i % 2 * 0.03;
+            k.tone({ at, f: mtof(m), dur: 0.22, wave: "triangle", g: 0.3, a: 2e-3, vib: 4, vibDepth: 3 });
+            k.metal({ at, f: mtof(m), ratios: [1, 3.9], dur: 0.15, g: 0.1 });
+          });
+        },
+        reveal: (k) => {
+          k.thunk({ f: 110, f2: 55, dur: 0.25, g: 0.7 });
+          [60, 64, 67, 72, 76].forEach((m, i) => k.pad({ at: i * 0.025, freqs: [mtof(m)], dur: 1.6, g: 0.3, a: 4e-3, r: 1.5, wave: "triangle", lp: 2500, lp2: 900, detune: 4, vib: 4.5, vibDepth: 10 }));
+        },
+        alien: (k) => {
+          k.tone({ f: 700, dur: 0.1, wave: "square", lp: 1800, g: 0.25, vib: 30, vibDepth: 80 });
+          k.tone({ at: 0.14, f: 1100, dur: 0.1, wave: "square", lp: 1800, g: 0.25, vib: 30, vibDepth: 80 });
+          k.tone({ at: 0.28, f: 900, f2: 250, glide: 0.35, dur: 0.38, wave: "square", lp: 1500, g: 0.25, vib: 12, vibDepth: 40 });
+        },
+        end: (k) => {
+          k.click({ f: 1200, q: 1, g: 0.5, dur: 0.02 });
+          k.metal({ at: 0.05, f: mtof(84), ratios: [1, 2.76, 5.4], dur: 0.8, g: 0.2 });
+        }
+      }
+    },
+    D: {
+      name: "Dark cinematic",
+      send: 0.45,
+      level: { trail: -1, alien: 5 },
+      desc: 'a sub boom and rising rumble, a cold beating shimmer over a low drone, a heavy "braam" on the reveal, an ominous alien croak, and a distant cell door to lead into the prison menu',
+      cues: {
+        launch: (k) => {
+          k.thunk({ f: 60, f2: 28, dur: 1.2, g: 0.9 });
+          k.noise({ dur: 1.8, f: 80, f2: 1400, type: "lowpass", q: 1, g: 0.55, a: 1.2 });
+          k.noise({ at: 0.6, dur: 1.2, f: 2500, f2: 5e3, q: 6, g: 0.1, a: 0.8 });
+        },
+        trail: (k) => {
+          k.pad({ freqs: [33].map(mtof), dur: 2.9, g: 0.4, a: 0.6, r: 0.8, lp: 260, detune: 10 });
+          [88, 89, 95].forEach((m, i) => k.tone({ at: i * 0.5, f: mtof(m), dur: 2.4 - i * 0.5, wave: "sine", g: 0.07, a: 0.8, vib: 0.7 + i * 0.3, vibDepth: 6 }));
+          k.noise({ dur: 2.6, f: 6500, type: "highpass", g: 0.04, a: 1.2 });
+        },
+        reveal: (k) => {
+          k.thunk({ f: 55, f2: 30, dur: 1.2, g: 0.9 });
+          k.noise({ dur: 0.5, f: 400, type: "lowpass", g: 0.5 });
+          k.pad({ freqs: [26, 38, 45, 50].map(mtof), dur: 2.6, g: 0.75, a: 0.03, r: 1.8, lp: 200, lp2: 1100, q: 3, detune: 14 });
+        },
+        alien: (k) => {
+          k.tone({ f: 260, f2: 130, glide: 0.45, dur: 0.45, wave: "square", lp: 900, g: 0.3, vib: 9, vibDepth: 30 });
+          k.tone({ at: 0.55, f: 1400, f2: 1900, glide: 0.08, dur: 0.08, wave: "sine", g: 0.2 });
+        },
+        end: (k) => {
+          k.thunk({ at: 0.3, f: 90, f2: 45, dur: 0.3, g: 0.5 });
+          k.metal({ at: 0.3, f: 170, ratios: [1, 2.76, 5.4, 8.93], dur: 1.3, g: 0.35 });
+          k.noise({ at: 0.3, dur: 0.1, f: 1200, type: "lowpass", g: 0.3 });
+        }
+      }
+    }
+  };
+  var INTRO_TRIMS = {
+    A: 0.3906,
+    B: 0.3194,
+    C: 0.3669,
+    D: 0.2596
+  };
+  var INTRO_PEAK_DB = -6;
+  function renderIntroCue(ctx, dest, cue, variant, when = ctx.currentTime, seed = Math.random() * 2 ** 31 | 0) {
+    const st = INTRO_STINGERS[variant];
+    if (!st || !st.cues[cue]) return;
+    const trim = ctx.createGain();
+    trim.gain.value = (INTRO_TRIMS[variant] ?? 1) * Math.pow(10, (st.level?.[cue] ?? 0) / 20);
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 22;
+    trim.connect(hp);
+    hp.connect(dest);
+    const conv = ctx.createConvolver();
+    conv.normalize = false;
+    conv.buffer = shared(ctx).hall;
+    conv.connect(trim);
+    st.cues[cue](makeKit(ctx, trim, conv, when, seed, st.send));
+  }
+  function renderIntro(ctx, dest, variant, when = ctx.currentTime, seed = 7) {
+    INTRO_CUES.forEach((c, i) => renderIntroCue(ctx, dest, c, variant, when + INTRO_TIMELINE[c], seed + i));
+  }
+  return __toCommonJS(sfxRecipes_exports);
+})();
+/* @@SFX_RECIPES_END */
+</script>
+<script>
+(() => {
+  const S = window.GreywaterSfx;
+  const STORE = 'greywater.soundlab.picks.v1';
+  const VSTORE = 'greywater.soundlab.volume.v1';
+  let ctx = null, master = null;
+  let volume = Number(localStorage.getItem(VSTORE) ?? 0.8);
+  const picks = {};
+  try { Object.assign(picks, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
+  S.EVENTS.forEach(e => { if (!S.VARIANTS.includes(picks[e.key])) picks[e.key] = null; });
+
+  function unlock() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC({ latencyHint: 'interactive' });
+      master = ctx.createGain();
+      master.gain.value = volume * volume;
+      master.connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    document.getElementById('gate').classList.add('gone');
+  }
+  ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, unlock, { capture: true }));
+  document.getElementById('gateBtn').onclick = unlock;
+
+  const lastPlay = {};
+  function play(ev, v) {
+    if (!ctx) unlock();
+    v = v || picks[ev] || 'A';
+    const now = ctx.currentTime;
+    if (ev === 'hover' && now - (lastPlay.hover || 0) < 0.035) return;
+    lastPlay[ev] = now;
+    S.renderRecipe(ctx, master, ev, v, now + 0.005);
+  }
+  window.__play = play;
+
+  // Volume
+  const vol = document.getElementById('vol'), volVal = document.getElementById('volVal');
+  vol.value = Math.round(volume * 100); volVal.textContent = vol.value + '%';
+  vol.oninput = () => {
+    volume = vol.value / 100; volVal.textContent = vol.value + '%';
+    localStorage.setItem(VSTORE, volume);
+    if (master) master.gain.setTargetAtTime(volume * volume, ctx.currentTime, 0.015);
+  };
+
+  // Legend
+  const legend = document.getElementById('legend');
+  const famDesc = { A: 'Railings, bars, lockers, pipes. Concrete room tail.', B: 'Clipboards, stamps, typewriters, folders. Dry and close.',
+    C: 'Old CRT terminal: muffled square and triangle blips, relay clicks.', D: 'Key rings, tumblers, padlocks, bolts.' };
+  S.VARIANTS.forEach(v => { const d = document.createElement('div'); d.innerHTML = `<b>${v} · ${S.FAMILIES[v]}</b>${famDesc[v]}`; legend.appendChild(d); });
+
+  // Cards
+  const grid = document.getElementById('grid');
+  const cards = {};
+  function refreshCard(ev) {
+    cards[ev].querySelectorAll('.opt').forEach(o => o.classList.toggle('picked', o.dataset.v === picks[ev]));
+    cards[ev].querySelectorAll('input').forEach(i => { i.checked = i.value === picks[ev]; });
+  }
+  function save() { localStorage.setItem(STORE, JSON.stringify(picks)); }
+  S.EVENTS.forEach(({ key, label }) => {
+    const card = document.createElement('div');
+    card.className = 'card panel'; card.id = 'ev-' + key;
+    card.innerHTML = `<h3>${label}</h3><div class="key">${key}</div>`;
+    S.VARIANTS.forEach(v => {
+      const r = S.RECIPES[key][v];
+      const row = document.createElement('div');
+      row.className = 'opt'; row.dataset.v = v;
+      row.innerHTML = `<button class="play" data-ev="${key}" data-v="${v}" title="Play">${v}</button>
+        <div class="d"><b>${v} · ${r.name}:</b> ${r.desc}</div>
+        <input type="radio" name="pick-${key}" value="${v}" title="Pick ${v} for ${key}">`;
+      row.querySelector('button').onclick = () => play(key, v);
+      row.querySelector('input').onchange = () => { picks[key] = v; save(); refreshCard(key); play(key, v); };
+      card.appendChild(row);
+    });
+    grid.appendChild(card);
+    cards[key] = card;
+    refreshCard(key);
+  });
+
+  // Family pickers
+  document.querySelectorAll('[data-fam]').forEach(b => b.onclick = () => {
+    S.EVENTS.forEach(e => { picks[e.key] = b.dataset.fam; refreshCard(e.key); }); save(); play('click', b.dataset.fam);
+  });
+
+  // Play all
+  let seqTimers = [];
+  function stopSeq() { seqTimers.forEach(clearTimeout); seqTimers = []; Object.values(cards).forEach(c => c.classList.remove('playing')); }
+  document.getElementById('stopAll').onclick = stopSeq;
+  document.querySelectorAll('[data-all]').forEach(b => b.onclick = () => {
+    stopSeq(); unlock();
+    const fam = b.dataset.all;
+    let t = 0;
+    S.EVENTS.forEach(({ key }) => {
+      const v = fam === 'picks' ? (picks[key] || 'A') : fam;
+      const n = key === 'type' ? 6 : 1;
+      seqTimers.push(setTimeout(() => {
+        Object.values(cards).forEach(c => c.classList.remove('playing'));
+        cards[key].classList.add('playing');
+        for (let i = 0; i < n; i++) seqTimers.push(setTimeout(() => play(key, v), i * 55));
+      }, t));
+      t += key === 'bad' ? 1000 : 650;
+    });
+    seqTimers.push(setTimeout(stopSeq, t));
+  });
+
+  // ---- Ardza Studios intro ----
+  const ISTORE = 'greywater.soundlab.intro.v1';
+  let introPick = localStorage.getItem(ISTORE);
+  if (!S.VARIANTS.includes(introPick)) introPick = null;
+  const stingersEl = document.getElementById('stingers');
+  const skyTimers = [];
+  const sky = id => document.getElementById(id);
+  function skyReset() { skyTimers.forEach(clearTimeout); skyTimers.length = 0; ['skyArdza', 'skyStudios', 'skyAlien'].forEach(i => sky(i).classList.remove('on')); }
+  function skyCue(cue) {
+    sky('skyCue').textContent = 'cue: ' + cue;
+    if (cue === 'trail') sky('skyArdza').classList.add('on');
+    if (cue === 'reveal') { sky('skyArdza').classList.add('on'); sky('skyStudios').classList.add('on'); }
+    if (cue === 'alien') { sky('skyAlien').classList.add('on'); }
+  }
+  function playCue(cue, v) { if (!ctx) unlock(); S.renderIntroCue(ctx, master, cue, v, ctx.currentTime + 0.01); }
+  function playStinger(v) {
+    if (!ctx) unlock();
+    skyReset();
+    S.renderIntro(ctx, master, v, ctx.currentTime + 0.05);
+    S.INTRO_CUES.forEach(c => skyTimers.push(setTimeout(() => skyCue(c), S.INTRO_TIMELINE[c] * 1000 + 50)));
+    skyTimers.push(setTimeout(() => { skyReset(); sky('skyCue').textContent = 'to main menu'; }, S.INTRO_LENGTH * 1000));
+  }
+  function refreshIntro() { stingersEl.querySelectorAll('.stinger').forEach(r => { r.classList.toggle('picked', r.dataset.v === introPick); r.querySelector('input').checked = r.dataset.v === introPick; }); }
+  S.VARIANTS.forEach(v => {
+    const st = S.INTRO_STINGERS[v];
+    const row = document.createElement('div');
+    row.className = 'stinger'; row.dataset.v = v;
+    row.innerHTML = `<button class="full">&#9654; ${v} · full</button>
+      <div><div class="d"><b>${v} · ${st.name}:</b> ${st.desc}</div><div class="cues"></div></div>
+      <input type="radio" name="pick-intro" value="${v}" title="Pick stinger ${v}">`;
+    row.querySelector('.full').onclick = () => playStinger(v);
+    S.INTRO_CUES.forEach(c => {
+      const b = document.createElement('button');
+      b.textContent = S.INTRO_CUE_LABELS[c]; b.dataset.cue = c;
+      b.onclick = () => { skyReset(); skyCue(c); playCue(c, v); };
+      row.querySelector('.cues').appendChild(b);
+    });
+    row.querySelector('input').onchange = () => { introPick = v; localStorage.setItem(ISTORE, v); refreshIntro(); };
+    stingersEl.appendChild(row);
+  });
+  refreshIntro();
+  document.getElementById('stopAll').addEventListener('click', () => { if (ctx) { const was = volume; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.02); setTimeout(() => master.gain.setTargetAtTime(was * was, ctx.currentTime, 0.02), 250); } skyReset(); });
+  window.__renderIntroOffline = async (v) => {
+    const sr = 48000;
+    const oc = new OfflineAudioContext(2, Math.ceil(sr * S.INTRO_LENGTH), sr);
+    S.renderIntro(oc, oc.destination, v, 0.02);
+    const buf = await oc.startRendering();
+    return { sr, ch: [b64(buf.getChannelData(0)), b64(buf.getChannelData(1))] };
+  };
+
+  // Export
+  document.getElementById('exportBtn').onclick = () => {
+    const out = {};
+    S.EVENTS.forEach(e => { out[e.key] = picks[e.key] || null; });
+    out.intro = introPick;
+    const box = document.getElementById('exportBox');
+    box.classList.add('open');
+    const missing = S.EVENTS.filter(e => !picks[e.key]).length;
+    document.getElementById('exportText').value = JSON.stringify(out);
+    document.getElementById('copyMsg').textContent = missing ? `${missing} event(s) not picked yet (null).` : 'All events picked.';
+  };
+  document.getElementById('copyBtn').onclick = async () => {
+    const ta = document.getElementById('exportText');
+    ta.select();
+    try { await navigator.clipboard.writeText(ta.value); document.getElementById('copyMsg').textContent = 'Copied.'; }
+    catch { document.execCommand('copy'); document.getElementById('copyMsg').textContent = 'Copied.'; }
+  };
+
+  // ---- Preview menu ----
+  const items = [...document.querySelectorAll('.menu .mi')];
+  let focus = -1;
+  function setFocus(i, sound = true) {
+    if (i === focus) return;
+    focus = i;
+    items.forEach((b, j) => b.classList.toggle('focus', j === i));
+    if (sound && i >= 0) play('hover');
+  }
+  items.forEach((b, i) => {
+    b.addEventListener('mouseenter', () => setFocus(i));
+    b.addEventListener('click', () => activate(b.dataset.act));
+  });
+  document.getElementById('menu').addEventListener('mouseleave', () => setFocus(-1, false));
+  const settingsEl = document.getElementById('settings');
+  let typing = null;
+  function typeLine(who, text) {
+    clearInterval(typing);
+    document.querySelector('#dialog .who').textContent = who;
+    const el = document.getElementById('dlgText'); el.textContent = '';
+    let i = 0;
+    typing = setInterval(() => {
+      if (i >= text.length) { clearInterval(typing); return; }
+      const ch = text[i++]; el.textContent += ch;
+      if (ch !== ' ') play('type');
+    }, 38);
+  }
+  function toast(msg, bad) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1600);
+  }
+  function activate(act) {
+    if (act === 'new') { play('click'); typeLine('Intake officer', 'Name. Number. Sentence: six years. Strip, shower, and you will be walked to Block C.'); }
+    else if (act === 'continue') { play('click'); setTimeout(() => { play('error'); toast('No sentence on file.', true); }, 120); }
+    else if (act === 'settings') { if (!settingsEl.classList.contains('open')) { settingsEl.classList.add('open'); play('open'); } }
+    else if (act === 'quit') { play('back'); toast('There is no quitting Greywater.'); }
+  }
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.key === 'ArrowDown') { setFocus((focus + 1) % items.length); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { setFocus((focus - 1 + items.length) % items.length); e.preventDefault(); }
+    else if (e.key === 'Enter' && focus >= 0) { activate(items[focus].dataset.act); e.preventDefault(); }
+    else if (e.key === 'Escape') {
+      if (settingsEl.classList.contains('open')) { settingsEl.classList.remove('open'); play('close'); } else play('back');
+    }
+  });
+  const fx = document.getElementById('fxSlider');
+  fx.oninput = () => { document.getElementById('fxVal').textContent = fx.value * 5 + '%'; play('slider'); };
+  let paused = false;
+  const toasts = { pickup: ['Picked up: sharpened toothbrush'], craft: ['Crafted: wire hook'], good: ['+ $20 (debt repaid)'],
+    bad: ['Infraction: contraband. Rep -5', true], info: ['Count in 10 minutes.'], error: ["Can't do that: door is locked.", true], save: ['Game saved.'] };
+  document.querySelectorAll('[data-try]').forEach(b => b.onclick = () => {
+    const ev = b.dataset.try;
+    if (ev === 'pause') { paused = !paused; play(paused ? 'pauseIn' : 'pauseOut'); b.textContent = paused ? 'Resume' : 'Pause'; toast(paused ? 'Paused' : 'Resumed'); return; }
+    if (ev === 'close') { settingsEl.classList.remove('open'); play('close'); return; }
+    play(ev);
+    if (toasts[ev]) toast(...toasts[ev]);
+  });
+
+  // ---- Test hook: offline render of a recipe (used by the calibration / WAV export scripts) ----
+  window.__renderOffline = async (ev, v, seed = 1, mix = false) => {
+    const sr = 48000;
+    const oc = new OfflineAudioContext(2, Math.ceil(sr * S.MAX_DURATION), sr);
+    S.renderRecipe(oc, oc.destination, ev, v, 0.01, seed, mix);
+    const buf = await oc.startRendering();
+    return { sr, ch: [b64(buf.getChannelData(0)), b64(buf.getChannelData(1))] };
+  };
+  function b64(f32) {
+    const u8 = new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength);
+    let s = '';
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+})();
+</script>
+</body>
+</html>
