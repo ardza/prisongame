@@ -8,6 +8,8 @@ import { DIALOGUE, genericLine } from '../data/dialogue';
 import type { Appearance } from '../render/people';
 import { RNG, clamp, dist, angleDiff } from '../core/util';
 import { Input } from '../core/input';
+import { Cutscene } from './cutscene';
+import { jonahNightScene, ledgerScene, daylightScene, getawayScene } from './scenes';
 
 export interface Profile { name: string; number: string; backstory: string; ap: Appearance }
 export type Notice = 'info' | 'good' | 'warn' | 'bad';
@@ -58,6 +60,8 @@ export class Game {
   private frisked = new Map<number, number>();
   alarm = 0;
   lastInteract: { label: string; fn: () => void } | null = null;
+  /** in-engine cutscenes (story beats); while active, player input is off */
+  scene = new Cutscene(this);
 
   constructor(public profile: Profile, public ui: UIHooks, save?: any) {
     const bs = BACKSTORIES.find((b) => b.id === profile.backstory) || BACKSTORIES[0];
@@ -190,10 +194,17 @@ export class Game {
     if (t === 0) this.newDay();
     if (t === 360) this.morning();
     if (t === 120 && this.flags.warned_jonah && !this.flags.jonah_taken && this.day > (this.flags.warn_day || 0)) this.jonahNight();
-    if (t === 1200 && this.flags.letter_given && !this.ended && this.day >= this.flags.letter_day + 2 && this.flags.letter_clean !== false) this.end('daylight');
+    if (t === 480 && this.flags.letter_given && !this.ended && !this.scene.active && this.day >= this.flags.letter_day + 2 && this.flags.letter_clean !== false) this.scene.play(daylightScene(this));
+    // the warden goes home at night (so his office is empty for a break-in), back at 07:00
+    const cw = this.npc('calloway');
+    if (cw && !this.scene.owns(cw)) {
+      const away = t >= 1290 || t < 420;
+      if (away && !cw.hidden) cw.hidden = true;
+      else if (!away && cw.hidden) { cw.hidden = false; cw.x = 78 * TILE + 16; cw.y = 36 * TILE + 20; cw.path = []; }
+    }
     // Hank's delivery
     const hank = this.npc('hank');
-    if (hank) hank.hidden = !(this.isDeliveryDay() && t >= 780 && t < 900);
+    if (hank && !this.scene.owns(hank)) hank.hidden = !(this.isDeliveryDay() && t >= 780 && t < 900);
     // wardens walk
     // needs decay per minute
     const n = this.needs;
@@ -251,19 +262,8 @@ export class Game {
 
   private jonahNight() {
     this.flags.jonah_night = true;
-    const j = this.npc('jonah');
-    this.ui.card('2:00 AM', [
-      'Boots on concrete. A flashlight beam crawls across the ceiling.',
-      '"Pryor. Up. You\'re being transferred."',
-      'Jonah looks at you across the dark. He doesn\'t say anything. He doesn\'t have to.',
-      'Rourke stands in the doorway with two officers and a clipboard. "Don\'t," he says to you, quietly. "Not tonight. Not ever."',
-      'Then they are gone, and the cell is very quiet, and somewhere below the walls an engine starts.',
-    ], () => {
-      this.flags.jonah_taken = true;
-      if (j) { j.hidden = true; j.x = -999; }
-      this.mood(-30);
-      this.checkStory();
-    });
+    // in-engine scene: Rourke and two officers take Jonah; onEnd sets jonah_taken, hides him and calls checkStory()
+    this.scene.play(jonahNightScene(this));
   }
 
   // ───────────────────────── story ─────────────────────────
@@ -384,10 +384,12 @@ export class Game {
       if ((t >= wakeAt && t < wakeAt + 30) || (this.needs.energy >= 100 && !this.isLockdown())) this.wake();
     }
 
+    // cutscene
+    this.scene.update(dt);
     // player
     this.updatePlayer(dt, input);
     // npcs
-    for (const p of this.people) if (p !== this.player && !p.hidden) this.updateNPC(p, dt);
+    for (const p of this.people) if (p !== this.player && !p.hidden && !this.scene.owns(p)) this.updateNPC(p, dt);
     // doors
     for (const d of this.map.doors) {
       if (d.forcedOpen) d.forcedOpen = Math.max(0, d.forcedOpen - dt);
@@ -417,6 +419,7 @@ export class Game {
 
   private updatePlayer(dt: number, input: Input) {
     const p = this.player;
+    if (this.scene.active) { p.moving = false; return; }
     if (p.ko > 0) { p.ko -= dt; if (p.ko <= 0) this.wakeFromKO(); return; }
     if (p.sleeping) { if (input.hit('e', ' ', 'escape') && !this.isLockdown()) this.wake(); return; }
     if (this.busyT > 0) { this.busyT -= dt; return; }
@@ -480,7 +483,7 @@ export class Game {
   /** Find the best interaction for the player; stores in lastInteract */
   computeInteract(): { label: string; fn: () => void } | null {
     const p = this.player;
-    if (p.sleeping || p.ko > 0 || this.busyT > 0) return (this.lastInteract = null);
+    if (p.sleeping || p.ko > 0 || this.busyT > 0 || this.scene.active) return (this.lastInteract = null);
     const fx = p.x + Math.cos(p.dir) * 18, fy = p.y - 8 + Math.sin(p.dir) * 18;
     // people
     let best: Person | null = null, bd = 40;
@@ -585,7 +588,7 @@ export class Game {
         return null;
       case 'safe':
         if (this.flags.ledger) return { label: 'The safe (empty)', fn: () => this.notify('Just a few cufflinks now.') };
-        if (this.has('photo')) return { label: 'Enter code: 0-4-1-1', fn: () => this.action('Turning the dial', 3, () => { this.give('ledger'); this.flags.ledger = true; this.notify('The safe clicks open. The Meridian Ledger.', 'good'); this.checkStory(); }, true) };
+        if (this.has('photo')) return { label: 'Enter code: 0-4-1-1', fn: () => this.action('Turning the dial', 3, () => { this.give('ledger'); this.flags.ledger = true; this.notify('The safe clicks open. The Meridian Ledger.', 'good'); this.checkStory(); this.scene.play(ledgerScene(this)); }, true) };
         return { label: 'Wall safe (4-digit code)', fn: () => this.notify('A combination dial. A sentimental man would use a date...') };
       case 'tv': return o.tag === 'cctv' ? { label: 'Check CCTV', fn: () => this.notify('Grainy feeds: canteen, yard, the dock. Someone has taped over the dock camera.') } : { label: 'Watch TV', fn: () => this.action('Watching TV', 3, () => this.mood(10)) };
       case 'garden': return { label: 'Tend the garden', fn: () => this.action('Gardening', 3, () => { this.mood(8); if (this.rng.chance(0.5)) this.give('apple'); }) };
@@ -769,7 +772,7 @@ export class Game {
 
   // ───────────────────────── busted / escape / end ─────────────────────────
   bust(by: Person) {
-    if (this.ended || this.flags.busting) return;
+    if (this.ended || this.flags.busting || this.scene.active) return;
     this.flags.busting = true;
     const wasEscaping = this.outsideAtNight();
     const contra = this.inv.filter((i) => i && ITEMS[i].contraband) as string[];
@@ -807,9 +810,11 @@ export class Game {
   }
 
   escape(route: string) {
-    if (this.ended) return;
+    if (this.ended || this.scene.active) return;
     if (this.has('ledger')) this.flags.ledger_out = true;
-    this.end(route);
+    this.flags.escaping = true;
+    // short in-engine getaway beat; its onEnd calls end(route)
+    this.scene.play(getawayScene(this, route));
   }
 
   end(id: string) {
@@ -914,7 +919,7 @@ export class Game {
   /** Is the player doing something a guard would care about? 0 = no, else severity multiplier */
   suspicion(g: Person): number {
     const pl = this.player;
-    if (pl.ko > 0 || this.flags.busting) return 0;
+    if (pl.ko > 0 || this.flags.busting || this.scene.active) return 0;
     const d = dist(g.x, g.y, pl.x, pl.y);
     const close = d < 2.4 * TILE;
     const r = this.roomOf(pl);
