@@ -1,3 +1,4 @@
+import { latestSave, readSave, slotPicker, describe, deleteAllSaves, SlotId } from './game/saves';
 import './styles.css';
 import { el } from './core/util';
 import { Input } from './core/input';
@@ -29,7 +30,8 @@ function showBG(variant: 'menu' | 'ferry' = 'menu') {
 function mainMenu() {
   ui.innerHTML = '';
   showBG('menu');
-  const hasSave = !!localStorage.getItem('greywater_save');
+  const last = latestSave();
+  const hasSave = !!last;
   const m = el('div', 'menu');
   m.innerHTML = `<h1 class="title">GREY<span>WATER</span></h1><div class="tagline">The walls are newer than the bones.</div>`;
   const btns = el('div', 'menu-btns');
@@ -37,10 +39,9 @@ function mainMenu() {
     const b = el('button', 'mbtn', `${label}${sub ? `<small>${sub}</small>` : ''}`) as HTMLButtonElement;
     b.disabled = disabled; b.onclick = fn; btns.appendChild(b);
   };
-  let saveInfo = '';
-  if (hasSave) { try { const s = JSON.parse(localStorage.getItem('greywater_save')!); saveInfo = `${s.profile.name} · Day ${s.day}`; } catch { /* ignore */ } }
-  add('Continue', saveInfo, () => { const s = JSON.parse(localStorage.getItem('greywater_save')!); startGame(s.profile, s); }, !hasSave);
-  add('New Sentence', '', async () => { if (hasSave && !(await padConfirm('Start a new game? Your current save will be overwritten when you begin.', 'Start new'))) return; ui.innerHTML = ''; showCreator(ui, (p) => intro(p), mainMenu); });
+  add('Continue', last ? describe(last) : '', () => { if (last) loadSlot(last.slot); }, !hasSave);
+  add('Load Game', '', () => slotPicker(ui, 'load', loadSlot, () => {}, async () => true), !hasSave);
+  add('New Sentence', '', async () => { if (hasSave && !(await padConfirm('Start a new sentence? Your autosave will be replaced once you begin. Manual save slots are kept.', 'Start new'))) return; ui.innerHTML = ''; showCreator(ui, (p) => intro(p), mainMenu); });
   add('Settings', '', () => settingsPanel(mainMenu));
   add('Credits', '', credits);
   add('Quit', '', () => { window.close(); });
@@ -56,13 +57,13 @@ function settingsPanel(back: () => void) {
     <div class="settings-row"><span>Camera zoom</span><input type="range" min="1.25" max="3.5" step="0.25" value="${settings.zoom}" id="zoom"></div>
     <div class="settings-row"><span>Fullscreen</span><button class="btn" id="fs">Toggle</button></div>
     <div class="settings-row"><span>Audio</span><span style="color:var(--ink-dim)">Coming in a later build</span></div>
-    <div class="settings-row"><span>Delete saved game</span><button class="btn" id="del">Delete</button></div>
+    <div class="settings-row"><span>Delete all saved games</span><button class="btn" id="del">Delete</button></div>
     <div style="text-align:right;margin-top:20px"><button class="btn primary" id="done">Done</button></div>`;
   wrap.appendChild(p); ui.appendChild(wrap);
   p.querySelector('#done')!.parentElement!.before(padSettingsRows(saveSettings));
   (p.querySelector('#zoom') as HTMLInputElement).oninput = (e) => { settings.zoom = parseFloat((e.target as HTMLInputElement).value); saveSettings(); if (running) running.renderer.cam.zoom = settings.zoom; };
   p.querySelector('#fs')!.addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
-  p.querySelector('#del')!.addEventListener('click', async () => { if (await padConfirm('Delete your save?', 'Delete')) { localStorage.removeItem('greywater_save'); wrap.remove(); back(); } });
+  p.querySelector('#del')!.addEventListener('click', async () => { if (await padConfirm('Delete the autosave and all manual save slots? This can\'t be undone.', 'Delete all')) { deleteAllSaves(); wrap.remove(); back(); } });
   p.querySelector('#done')!.addEventListener('click', () => { wrap.remove(); if (!running) back(); });
 }
 
@@ -98,6 +99,12 @@ function intro(profile: Profile) {
   show();
 }
 
+function loadSlot(slot: SlotId) {
+  const s = readSave(slot);
+  if (!s) { mainMenu(); return; }
+  startGame(s.profile, s);
+}
+
 function startGame(profile: Profile, save?: any) {
   ui.innerHTML = '';
   bg?.stop(); bg = null;
@@ -110,6 +117,7 @@ function startGame(profile: Profile, save?: any) {
   const renderer = new Renderer(gameCanvas);
   renderer.cam.zoom = settings.zoom; renderer.cam.x = game.player.x; renderer.cam.y = game.player.y;
   hud.onQuit = () => { stop(); mainMenu(); };
+  hud.onLoad = (slot) => { stop(); loadSlot(slot); };
   input.endFrame(); input.keys.clear();
   let last = performance.now();
   const frame = (now: number) => {
@@ -140,7 +148,7 @@ function startGame(profile: Profile, save?: any) {
       hud.chapter(1, 'Fresh Fish', 'Every man is new once. Most of them only once.');
       setTimeout(() => { if (!game.flags.met_jonah) game.notify(`Your cellmate is waiting. Face him and press ${pt('E', '{cross}')} to talk.`); }, 4800);
     }));
-    game.autosave();
+    game.autosave('Arrival');
   }
   (window as any).__game = game;
 }

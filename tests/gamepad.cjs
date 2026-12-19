@@ -190,7 +190,7 @@ const check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${msg}`); if 
     await page.click('#del'); await page.waitForTimeout(150);
     check(await page.evaluate(() => !!document.querySelector('[data-pad-default]')), 'confirm dialog replaces window.confirm');
     await page.keyboard.press('Escape'); await page.waitForTimeout(100);
-    check(await page.evaluate(() => !document.querySelector('[data-pad-default]') && !!localStorage.getItem('greywater_save')), 'Esc cancels confirm, save kept');
+    check(await page.evaluate(() => !document.querySelector('[data-pad-default]') && !!localStorage.getItem('greywater_saves')), 'Esc cancels confirm, save kept');
     await page.click('text=Done');
     check(errors.length === 0, `no page errors (keyboard) (${errors.join(' | ')})`);
   }

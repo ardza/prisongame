@@ -8,6 +8,8 @@ import { CHAPTERS, PLANS, DAYS } from '../data/story';
 import { NAMED } from '../data/characters';
 import { drawPortrait } from '../render/people';
 import { itemIcon } from './icons';
+import { latestSave, slotPicker, describe, SlotId } from '../game/saves';
+import { padConfirm } from './padnav';
 import { MAP_W, MAP_H, T, TILE } from '../world/map';
 import { FLOOR_COLORS } from '../render/textures';
 import { fxFrame, renderFactionsTab, shopPacksButton } from './factionsui';
@@ -30,6 +32,7 @@ export class HUD implements UIHooks {
   modal: HTMLElement | null = null;
   game!: Game;
   onQuit: () => void = () => {};
+  onLoad: (slot: SlotId) => void = () => {};
   private lastHot = '';
   private busyTimer = 0;
   private dlgKeys: ((k: string) => void) | null = null;
@@ -187,7 +190,7 @@ export class HUD implements UIHooks {
     const c = el('div', 'chapter', `<div class="n">Chapter ${['', 'One', 'Two', 'Three', 'Four', 'Five'][n]}</div><div class="t">${title}</div><div class="s">${subtitle}</div>`);
     this.root.appendChild(c);
     setTimeout(() => c.remove(), 4700);
-    this.game.autosave();
+    this.game.autosave(`Chapter ${n} begins`);
   }
   ending(g: Game, id: string) {
     const e = g.endingData(id);
@@ -199,6 +202,24 @@ export class HUD implements UIHooks {
     this.closeModal();
     this.root.appendChild(c);
     c.querySelector('#endbtn')!.addEventListener('click', () => { c.remove(); this.onQuit(); });
+  }
+  gameOver(g: Game, cause: string) {
+    this.closeModal();
+    const last = latestSave();
+    const c = el('div', 'ending gameover');
+    c.innerHTML = `<div class="in"><div class="lbl">Inmate ${g.profile.name} · Deceased</div><h1>You Died</h1>
+      <p style="animation-delay:.6s">Cause of death: ${cause}.</p>
+      <p style="animation-delay:1.8s">Greywater logs it as an "in-custody incident." Nobody is disciplined. The bunk is reassigned by Thursday.</p>
+      <div class="tally"><div><b>${g.day}</b>Days inside</div><div><b>${g.infractions}</b>Infractions</div><div><b>${Math.max(0, g.sentence)}</b>Days left on sentence</div></div>
+      <div class="go-btns">
+        <button class="btn primary" id="go-last" ${last ? '' : 'disabled'}>Load last save${last ? `<small>${describe(last)}</small>` : ''}</button>
+        <button class="btn" id="go-load" ${last ? '' : 'disabled'}>Load game…</button>
+        <button class="btn" id="go-menu">Main menu</button>
+      </div></div>`;
+    this.root.appendChild(c);
+    c.querySelector('#go-last')!.addEventListener('click', () => { if (last) { c.remove(); this.onLoad(last.slot); } });
+    c.querySelector('#go-load')!.addEventListener('click', () => slotPicker(this.root, 'load', (s) => { c.remove(); this.onLoad(s); }, () => {}, async () => true));
+    c.querySelector('#go-menu')!.addEventListener('click', () => { c.remove(); this.onQuit(); });
   }
   choice(title: string, options: { text: string; do: () => void }[]) {
     const p = el('div', 'panel'); p.style.minWidth = '320px';
@@ -407,7 +428,14 @@ export class HUD implements UIHooks {
     p.innerHTML = '<h2>Paused</h2>';
     const add = (t: string, f: () => void, primary = false) => { const b = el('button', 'btn' + (primary ? ' primary' : ''), t); b.style.cssText = 'display:block;width:100%;margin:8px 0'; b.onclick = f; p.appendChild(b); };
     add('Resume', () => this.closeModal(), true);
-    add('Save game', () => { g.autosave(); this.notify('Game saved.', 'good'); this.closeModal(); });
+    const why = g.saveBlocked();
+    add(why ? `Save game — ${why}` : 'Save game', () => {
+      if (g.saveBlocked()) return;
+      this.closeModal();
+      slotPicker(this.root, 'save', (s) => { const ok = g.saveTo(s); this.notify(ok ? 'Game saved.' : 'Save failed — out of storage?', ok ? 'good' : 'bad'); }, () => this.pause(g, settings), padConfirm);
+    });
+    if (why) (p.lastElementChild as HTMLButtonElement).disabled = true;
+    add('Load game', () => { this.closeModal(); slotPicker(this.root, 'load', (s) => this.onLoad(s), () => this.pause(g, settings), padConfirm); });
     add('Settings', () => { this.closeModal(); settings(); });
     add('Quit to main menu', () => { g.autosave(); this.closeModal(); this.onQuit(); });
     this.openModal(p);
