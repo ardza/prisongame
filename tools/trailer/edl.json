@@ -1,0 +1,614 @@
+{
+ "duration": 109.9,
+ "fps": 30,
+ "introEnd": 7.9,
+ "sections": [
+  {
+   "name": "ident",
+   "start": 0,
+   "end": 7.9,
+   "mood": "studio ident (intro stem)"
+  },
+  {
+   "name": "cold_open",
+   "start": 7.9,
+   "end": 22,
+   "mood": "night, sea, dread; sparse piano over a low drone"
+  },
+  {
+   "name": "the_rock",
+   "start": 22,
+   "end": 40.2,
+   "mood": "grounded, melancholy, golden-hour weight; strings build slowly"
+  },
+  {
+   "name": "turn",
+   "start": 40.2,
+   "end": 41,
+   "mood": "beat of black, then tension: pulse and taiko enter"
+  },
+  {
+   "name": "escalation",
+   "start": 41,
+   "end": 60.7,
+   "mood": "driving ostinato, gangs, betting, bribes; builds steadily"
+  },
+  {
+   "name": "riot",
+   "start": 60.7,
+   "end": 68.1,
+   "mood": "full force, braams on every cut"
+  },
+  {
+   "name": "comic_beat",
+   "start": 68.1,
+   "end": 73,
+   "mood": "dead stop, then a dry ticking office; cut on the smack"
+  },
+  {
+   "name": "escape",
+   "start": 73,
+   "end": 89.7,
+   "mood": "heartbeat into a faster drive, alarm, rising to the crescendo"
+  },
+  {
+   "name": "aftermath",
+   "start": 89.7,
+   "end": 96.3,
+   "mood": "hard cut to silence, then the sea at dawn: lone piano"
+  },
+  {
+   "name": "title",
+   "start": 96.3,
+   "end": 109.9,
+   "mood": "silence, title slam, low tail under the end cards"
+  }
+ ],
+ "cuts": [
+  7.9,
+  9.2,
+  14.2,
+  22,
+  25.8,
+  31.4,
+  36,
+  40.2,
+  41,
+  44.4,
+  48.8,
+  50.8,
+  53.2,
+  55.2,
+  58.6,
+  60.4,
+  60.7,
+  63.3,
+  65.9,
+  68.1,
+  68.8,
+  73,
+  74.3,
+  78.5,
+  81.9,
+  84.3,
+  86.7,
+  89.7,
+  91.7,
+  96.3,
+  97.5,
+  102.7,
+  105.7
+ ],
+ "hits": [
+  {
+   "t": 21.5,
+   "kind": "whoosh"
+  },
+  {
+   "t": 22,
+   "kind": "sub_drop"
+  },
+  {
+   "t": 40.4,
+   "kind": "braam"
+  },
+  {
+   "t": 41,
+   "kind": "taiko_hit"
+  },
+  {
+   "t": 44.4,
+   "kind": "taiko_hit"
+  },
+  {
+   "t": 48.8,
+   "kind": "impact"
+  },
+  {
+   "t": 50.8,
+   "kind": "taiko_hit"
+  },
+  {
+   "t": 53.2,
+   "kind": "taiko_hit"
+  },
+  {
+   "t": 55.2,
+   "kind": "taiko_hit"
+  },
+  {
+   "t": 58.6,
+   "kind": "taiko_hit"
+  },
+  {
+   "t": 60.7,
+   "kind": "riser_to"
+  },
+  {
+   "t": 60.7,
+   "kind": "braam"
+  },
+  {
+   "t": 60.7,
+   "kind": "impact"
+  },
+  {
+   "t": 63.3,
+   "kind": "braam"
+  },
+  {
+   "t": 63.3,
+   "kind": "impact"
+  },
+  {
+   "t": 65.9,
+   "kind": "braam"
+  },
+  {
+   "t": 65.9,
+   "kind": "impact"
+  },
+  {
+   "t": 68.1,
+   "kind": "silence"
+  },
+  {
+   "t": 73,
+   "kind": "stinger"
+  },
+  {
+   "t": 78.5,
+   "kind": "taiko_hit"
+  },
+  {
+   "t": 81.9,
+   "kind": "taiko_hit"
+  },
+  {
+   "t": 84.3,
+   "kind": "impact"
+  },
+  {
+   "t": 86.7,
+   "kind": "braam"
+  },
+  {
+   "t": 89.7,
+   "kind": "riser_to"
+  },
+  {
+   "t": 89.7,
+   "kind": "braam"
+  },
+  {
+   "t": 89.7,
+   "kind": "impact"
+  },
+  {
+   "t": 91.2,
+   "kind": "silence"
+  },
+  {
+   "t": 96.3,
+   "kind": "silence"
+  },
+  {
+   "t": 97.5,
+   "kind": "title_slam"
+  },
+  {
+   "t": 97.5,
+   "kind": "braam"
+  }
+ ],
+ "sfx": [
+  {
+   "t": 7.9,
+   "name": "gulls_wind"
+  },
+  {
+   "t": 8.15,
+   "name": "foghorn"
+  },
+  {
+   "t": 14.2,
+   "name": "ferry_engine"
+  },
+  {
+   "t": 19.2,
+   "name": "keys"
+  },
+  {
+   "t": 22,
+   "name": "cell_door"
+  },
+  {
+   "t": 25.8,
+   "name": "yard_crowd"
+  },
+  {
+   "t": 36,
+   "name": "cell_door"
+  },
+  {
+   "t": 36.3,
+   "name": "footsteps_patrol"
+  },
+  {
+   "t": 41,
+   "name": "crowd_murmur"
+  },
+  {
+   "t": 48.8,
+   "name": "punches"
+  },
+  {
+   "t": 49.35,
+   "name": "punches"
+  },
+  {
+   "t": 50,
+   "name": "punches"
+  },
+  {
+   "t": 51.3,
+   "name": "basketball_dribble"
+  },
+  {
+   "t": 51.8,
+   "name": "basketball_dribble"
+  },
+  {
+   "t": 52.3,
+   "name": "basketball_dribble"
+  },
+  {
+   "t": 60.7,
+   "name": "alarm_siren"
+  },
+  {
+   "t": 60.7,
+   "name": "riot_crowd"
+  },
+  {
+   "t": 63.4,
+   "name": "footsteps_patrol"
+  },
+  {
+   "t": 63.9,
+   "name": "footsteps_patrol"
+  },
+  {
+   "t": 64.4,
+   "name": "footsteps_patrol"
+  },
+  {
+   "t": 64.9,
+   "name": "footsteps_patrol"
+  },
+  {
+   "t": 65.4,
+   "name": "footsteps_patrol"
+  },
+  {
+   "t": 65.9,
+   "name": "fire_crackle"
+  },
+  {
+   "t": 73,
+   "name": "punches"
+  },
+  {
+   "t": 73.7,
+   "name": "heartbeat"
+  },
+  {
+   "t": 74.3,
+   "name": "heartbeat"
+  },
+  {
+   "t": 74.3,
+   "name": "gulls_wind"
+  },
+  {
+   "t": 74.3,
+   "name": "searchlight_hum"
+  },
+  {
+   "t": 81.9,
+   "name": "chain_fence"
+  },
+  {
+   "t": 81.9,
+   "name": "keys"
+  },
+  {
+   "t": 84.3,
+   "name": "alarm_siren"
+  },
+  {
+   "t": 84.6,
+   "name": "radio_chatter"
+  },
+  {
+   "t": 91.7,
+   "name": "gulls_wind"
+  },
+  {
+   "t": 91.9,
+   "name": "splash"
+  }
+ ],
+ "dialogue": [
+  {
+   "t": 10.1,
+   "dur": 3.6
+  },
+  {
+   "t": 14.7,
+   "dur": 2.6
+  },
+  {
+   "t": 18.5,
+   "dur": 3.2
+  },
+  {
+   "t": 22.25,
+   "dur": 2.4
+  },
+  {
+   "t": 31.7,
+   "dur": 2
+  },
+  {
+   "t": 33.8,
+   "dur": 2.1
+  },
+  {
+   "t": 36.5,
+   "dur": 3
+  },
+  {
+   "t": 44.6,
+   "dur": 4
+  },
+  {
+   "t": 69.25,
+   "dur": 3
+  },
+  {
+   "t": 79.5,
+   "dur": 1.6
+  },
+  {
+   "t": 92.5,
+   "dur": 3.2
+  }
+ ],
+ "shots": [
+  {
+   "start": 0,
+   "end": 7.9,
+   "kind": "intro",
+   "id": null
+  },
+  {
+   "start": 7.9,
+   "end": 9.2,
+   "kind": "black",
+   "id": null
+  },
+  {
+   "start": 9.2,
+   "end": 14.2,
+   "kind": "shot",
+   "id": "ferry_bg"
+  },
+  {
+   "start": 14.2,
+   "end": 22,
+   "kind": "shot",
+   "id": "dock"
+  },
+  {
+   "start": 22,
+   "end": 25.8,
+   "kind": "shot",
+   "id": "count"
+  },
+  {
+   "start": 25.8,
+   "end": 31.4,
+   "kind": "shot",
+   "id": "yard"
+  },
+  {
+   "start": 31.4,
+   "end": 36,
+   "kind": "shot",
+   "id": "viktor"
+  },
+  {
+   "start": 36,
+   "end": 40.2,
+   "kind": "shot",
+   "id": "lightsout"
+  },
+  {
+   "start": 40.2,
+   "end": 41,
+   "kind": "black",
+   "id": null
+  },
+  {
+   "start": 41,
+   "end": 44.4,
+   "kind": "shot",
+   "id": "standoff"
+  },
+  {
+   "start": 44.4,
+   "end": 48.8,
+   "kind": "shot",
+   "id": "jumpin_talk"
+  },
+  {
+   "start": 48.8,
+   "end": 50.8,
+   "kind": "shot",
+   "id": "jumpin_fight"
+  },
+  {
+   "start": 50.8,
+   "end": 53.2,
+   "kind": "shot",
+   "id": "hoops"
+  },
+  {
+   "start": 53.2,
+   "end": 55.2,
+   "kind": "shot",
+   "id": "betui"
+  },
+  {
+   "start": 55.2,
+   "end": 58.6,
+   "kind": "shot",
+   "id": "bribe"
+  },
+  {
+   "start": 58.6,
+   "end": 60.4,
+   "kind": "shot",
+   "id": "craft"
+  },
+  {
+   "start": 60.4,
+   "end": 60.7,
+   "kind": "black",
+   "id": null
+  },
+  {
+   "start": 60.7,
+   "end": 63.3,
+   "kind": "shot",
+   "id": "riot_start"
+  },
+  {
+   "start": 63.3,
+   "end": 65.9,
+   "kind": "shot",
+   "id": "riot_team"
+  },
+  {
+   "start": 65.9,
+   "end": 68.1,
+   "kind": "shot",
+   "id": "riot_fire"
+  },
+  {
+   "start": 68.1,
+   "end": 68.8,
+   "kind": "black",
+   "id": null
+  },
+  {
+   "start": 68.8,
+   "end": 73,
+   "kind": "shot",
+   "id": "spank"
+  },
+  {
+   "start": 73,
+   "end": 74.3,
+   "kind": "black",
+   "id": null
+  },
+  {
+   "start": 74.3,
+   "end": 78.5,
+   "kind": "shot",
+   "id": "wall"
+  },
+  {
+   "start": 78.5,
+   "end": 81.9,
+   "kind": "shot",
+   "id": "disguise"
+  },
+  {
+   "start": 81.9,
+   "end": 84.3,
+   "kind": "shot",
+   "id": "drain"
+  },
+  {
+   "start": 84.3,
+   "end": 86.7,
+   "kind": "shot",
+   "id": "chase"
+  },
+  {
+   "start": 86.7,
+   "end": 89.7,
+   "kind": "shot",
+   "id": "escape_wall"
+  },
+  {
+   "start": 89.7,
+   "end": 91.7,
+   "kind": "black",
+   "id": null
+  },
+  {
+   "start": 91.7,
+   "end": 96.3,
+   "kind": "shot",
+   "id": "sea"
+  },
+  {
+   "start": 96.3,
+   "end": 97.5,
+   "kind": "black",
+   "id": null
+  },
+  {
+   "start": 97.5,
+   "end": 102.7,
+   "kind": "card",
+   "id": "title"
+  },
+  {
+   "start": 102.7,
+   "end": 105.7,
+   "kind": "card",
+   "id": "platform"
+  },
+  {
+   "start": 105.7,
+   "end": 109.9,
+   "kind": "card",
+   "id": "studio"
+  }
+ ]
+}

@@ -1,0 +1,85 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Greywater trailer cards</title>
+<style>
+@import '/node_modules/@fontsource/oswald/400.css';
+@import '/node_modules/@fontsource/oswald/500.css';
+@import '/node_modules/@fontsource/oswald/700.css';
+@import '/node_modules/@fontsource/source-sans-3/400.css';
+@import '/node_modules/@fontsource/source-sans-3/600.css';
+@import '/node_modules/@fontsource/special-elite/400.css';
+:root { --ink: #ece4d2; --ink-dim: #a9a291; --amber: #e0a43a; --dark: #14171b; --red: #d4503f;
+  --head: 'Oswald', sans-serif; --body: 'Source Sans 3', sans-serif; --type: 'Special Elite', monospace; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+#stage { position: absolute; inset: 0; }
+/* subtitles sit in the lower 2.39:1 letterbox bar (y 942..1080) */
+.sub { position: absolute; left: 0; right: 0; top: 958px; text-align: center; color: #efe8d6; }
+.sub .who { font-family: var(--head); font-weight: 500; font-size: 17px; letter-spacing: .42em; text-transform: uppercase; color: var(--amber); margin-bottom: 8px; }
+.sub .line { font-family: var(--body); font-weight: 400; font-size: 33px; letter-spacing: .01em; line-height: 1.25; }
+.sub.narr { top: 976px; }
+.sub.narr .line { font-family: var(--type); font-size: 29px; color: #d8d0bc; }
+/* big film titles over the picture */
+.big { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
+.big span { font-family: var(--head); font-weight: 500; font-size: 54px; letter-spacing: .4em; padding-left: .4em; color: #f1ead9;
+  text-shadow: 0 0 30px rgba(0,0,0,.85), 0 2px 4px rgba(0,0,0,.9); }
+/* title card */
+.card { position: absolute; inset: 0; background: #050607; }
+.glow { position: absolute; left: 50%; top: 47%; width: 1500px; height: 600px; transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse at center, rgba(224,164,58,.16), rgba(224,164,58,.04) 45%, transparent 70%); }
+.logo { position: absolute; left: 0; right: 0; top: 380px; text-align: center; font-family: var(--head); font-weight: 700; font-size: 210px;
+  letter-spacing: .16em; padding-left: .16em; line-height: 1; color: #e9e2d0; text-shadow: 0 0 60px rgba(224,164,58,.22), 0 8px 0 rgba(0,0,0,.6); }
+.logo b { color: var(--amber); font-weight: 700; }
+.rule { position: absolute; left: 50%; top: 622px; width: 760px; height: 1px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, rgba(224,164,58,.7), transparent); }
+.tag { position: absolute; left: 0; right: 0; top: 652px; text-align: center; font-family: var(--type); font-size: 31px; color: var(--ink-dim); letter-spacing: .03em; }
+.sweep { position: absolute; left: 0; right: 0; top: 380px; height: 220px; background: linear-gradient(100deg, transparent 40%, rgba(255,236,200,.22) 50%, transparent 60%);
+  mix-blend-mode: screen; background-size: 300% 100%; }
+.rating { position: absolute; right: 120px; bottom: 170px; font-family: var(--head); font-weight: 500; letter-spacing: .22em; font-size: 22px; color: #0b0c0e;
+  background: var(--red); padding: 7px 14px 7px 18px; border-radius: 2px; }
+.rating small { display: block; font-size: 12px; letter-spacing: .16em; color: rgba(11,12,14,.8); margin-top: 2px; font-weight: 400; }
+.plat { position: absolute; left: 0; right: 0; top: 470px; text-align: center; color: var(--ink); }
+.plat .a { font-family: var(--head); font-weight: 700; font-size: 96px; letter-spacing: .3em; padding-left: .3em; }
+.plat .b { font-family: var(--head); font-weight: 400; font-size: 30px; letter-spacing: .5em; padding-left: .5em; color: var(--ink-dim); margin-top: 18px; text-transform: uppercase; }
+.plat .b i { font-style: normal; color: var(--amber); }
+.studio { position: absolute; left: 0; right: 0; top: 430px; text-align: center; }
+.studio .a { font-family: var(--head); font-weight: 500; font-size: 30px; letter-spacing: .6em; padding-left: .6em; color: var(--ink-dim); }
+.studio .b { font-family: var(--head); font-weight: 700; font-size: 118px; letter-spacing: .22em; padding-left: .22em; color: var(--amber); margin-top: 26px; }
+</style></head>
+<body><div id="stage"></div>
+<script>
+const stage = document.getElementById('stage');
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+window.render = async (spec) => {
+  stage.innerHTML = '';
+  if (spec.kind === 'sub') {
+    stage.innerHTML = spec.who ? `<div class="sub"><div class="who">${esc(spec.who)}</div><div class="line">${esc(spec.text)}</div></div>`
+      : `<div class="sub narr"><div class="line">${esc(spec.text)}</div></div>`;
+  } else if (spec.kind === 'big') {
+    stage.innerHTML = `<div class="big"><span>${esc(spec.text)}</span></div>`;
+  } else if (spec.kind === 'title') {
+    stage.innerHTML = `<div class="card"><div class="glow"></div><div class="logo">GREY<b>WATER</b></div><div class="sweep"></div><div class="rule"></div>
+      <div class="tag">Nobody on this rock is innocent. Some of them are just less guilty.</div>
+      <div class="rating">MATURE 17+<small>Strong language · Violence · Drug use</small></div></div>`;
+    const A = (sel, kf, o) => stage.querySelector(sel).animate(kf, { fill: 'both', ...o });
+    A('.logo', [{ transform: 'scale(1.16)', filter: 'blur(14px)', opacity: 0 }, { transform: 'scale(1.0)', filter: 'blur(0px)', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    A('.logo', [{ transform: 'scale(1.0)' }, { transform: 'scale(0.975)' }], { delay: 260, duration: 4900, easing: 'linear', composite: 'replace' });
+    A('.glow', [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 0.7 }], { duration: 5200 });
+    A('.sweep', [{ backgroundPosition: '100% 0' }, { backgroundPosition: '0% 0' }], { delay: 350, duration: 1500, easing: 'ease-in-out' });
+    A('.rule', [{ width: '0px', opacity: 0 }, { width: '760px', opacity: 1 }], { delay: 1300, duration: 900, easing: 'ease-out' });
+    A('.tag', [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], { delay: 1700, duration: 900, easing: 'ease-out' });
+    A('.rating', [{ opacity: 0 }, { opacity: 1 }], { delay: 600, duration: 500 });
+    A('.card', [{ opacity: 1 }, { opacity: 0 }], { delay: 4750, duration: 450 });
+  } else if (spec.kind === 'thumb') {
+    stage.innerHTML = `<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 35%,rgba(0,0,0,.75) 100%)"></div><div class="logo" style="top:auto;bottom:150px;font-size:250px">GREY<b>WATER</b></div><div class="rating" style="bottom:70px;right:80px;font-size:30px">MATURE 17+</div>`;
+  } else if (spec.kind === 'platform') {
+    stage.innerHTML = `<div class="card"><div class="glow" style="opacity:.5"></div><div class="plat"><div class="a">PC</div><div class="b">Full controller support</div></div></div>`;
+    stage.querySelector('.plat').animate([{ opacity: 0, letterSpacing: '0' }, { opacity: 1, offset: 0.18 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 3000, fill: 'both' });
+  } else if (spec.kind === 'studio') {
+    stage.innerHTML = `<div class="card"><div class="glow" style="opacity:.6"></div><div class="studio"><div class="a">ARDZA STUDIOS</div><div class="b">COMING SOON</div></div></div>`;
+    stage.querySelector('.studio .a').animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }], { duration: 4200, fill: 'both' });
+    stage.querySelector('.studio .b').animate([{ opacity: 0, filter: 'blur(8px)' }, { opacity: 0, filter: 'blur(8px)', offset: 0.12 }, { opacity: 1, filter: 'blur(0px)', offset: 0.3 }, { opacity: 1, offset: 0.82 }, { opacity: 0 }], { duration: 4200, fill: 'both' });
+  }
+  await document.fonts.ready;
+  document.getAnimations().forEach((a) => a.pause());
+  return true;
+};
+window.seek = (ms) => { document.getAnimations().forEach((a) => { a.currentTime = ms; }); };
+</script></body></html>
