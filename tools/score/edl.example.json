@@ -1,0 +1,58 @@
+{
+  "duration": 95.0,
+  "bpm": 70,
+  "introEnd": 7.9,
+  "sections": [
+    { "name": "cold_open", "start": 7.9, "end": 21.614, "mood": "fog" },
+    { "name": "world_characters", "start": 21.614, "end": 35.329, "mood": "world" },
+    { "name": "tension_guards", "start": 35.329, "end": 49.043, "mood": "tension" },
+    { "name": "gangs_betting", "start": 49.043, "end": 62.757, "mood": "escalation" },
+    { "name": "riot", "start": 62.757, "end": 69.614, "mood": "riot" },
+    { "name": "escape", "start": 69.614, "end": 79.9, "mood": "climax" },
+    { "name": "title_endcards", "start": 79.9, "end": 95.0, "mood": "title" }
+  ],
+  "cuts": [11.329, 14.757, 18.186, 21.614, 25.043, 28.471, 31.9, 35.329, 38.757, 40.471, 42.186, 45.614, 47.329,
+           49.043, 50.757, 52.471, 54.186, 55.9, 57.614, 59.329, 61.043, 62.757, 64.471, 66.186, 67.9, 69.614,
+           71.329, 73.043, 74.757, 76.471, 78.186, 79.9, 81.7, 88.5],
+  "hits": [
+    { "t": 35.329, "kind": "whoosh" },
+    { "t": 38.757, "kind": "braam" },
+    { "t": 45.614, "kind": "braam" },
+    { "t": 49.043, "kind": "impact" },
+    { "t": 55.9, "kind": "taiko_hit" },
+    { "t": 59.329, "kind": "stinger" },
+    { "t": 62.757, "kind": "riser_to", "len": 3.43 },
+    { "t": 62.757, "kind": "impact" },
+    { "t": 66.186, "kind": "braam" },
+    { "t": 69.614, "kind": "sub_drop" },
+    { "t": 79.9, "kind": "riser_to", "len": 6.86 },
+    { "t": 79.9, "kind": "silence" },
+    { "t": 81.7, "kind": "title_slam" }
+  ],
+  "sfx": [
+    { "t": 8.2, "name": "gulls_wind", "dur": 9 },
+    { "t": 9.0, "name": "foghorn" },
+    { "t": 13.5, "name": "ferry_engine", "dur": 7 },
+    { "t": 17.0, "name": "searchlight_hum", "dur": 4.5 },
+    { "t": 21.8, "name": "footsteps_patrol", "dur": 4.5 },
+    { "t": 26.2, "name": "keys" },
+    { "t": 27.5, "name": "crowd_murmur", "dur": 4.5 },
+    { "t": 31.9, "name": "yard_crowd", "dur": 3.4 },
+    { "t": 38.757, "name": "cell_door" },
+    { "t": 41.0, "name": "radio_chatter" },
+    { "t": 50.0, "name": "basketball_dribble", "dur": 2.6 },
+    { "t": 52.6, "name": "yard_crowd", "dur": 3.2 },
+    { "t": 54.2, "name": "chain_fence" },
+    { "t": 57.7, "name": "punches" },
+    { "t": 62.757, "name": "riot_crowd", "dur": 6.9 },
+    { "t": 64.5, "name": "fire_crackle", "dur": 5 },
+    { "t": 69.614, "name": "alarm_siren", "dur": 10.4 },
+    { "t": 78.3, "name": "splash" }
+  ],
+  "dialogue": [
+    { "t": 23.0, "dur": 3.0 },
+    { "t": 29.0, "dur": 2.6 },
+    { "t": 42.3, "dur": 2.8 },
+    { "t": 56.2, "dur": 2.4 }
+  ]
+}
