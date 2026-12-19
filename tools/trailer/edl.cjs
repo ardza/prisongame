@@ -38,7 +38,7 @@ function build() {
       if (name === 'crowd' && a[0] !== 'out' && a[0] !== 'kill') sfx.push({ t, name: a[0] === 'riot' ? 'riot_crowd' : s.id === 'yard' ? 'yard_crowd' : 'crowd_murmur' });
       if ((name === 'sea' || name === 'wind') && a[0] === 'in') sfx.push({ t, name: 'gulls_wind' });
     }
-    for (const [at, d] of s.subs || []) dialogue.push({ t: +(s.start + at).toFixed(3), dur: d });
+    for (const [at, d, text, who] of s.subs || []) dialogue.push({ t: +(s.start + at).toFixed(3), dur: d, end: +(s.start + at + d).toFixed(3), who, text });
     // scene-specific diegetic beds the table doesn't spell out as cues
     if (s.id === 'dock') sfx.push({ t: s.start, name: 'ferry_engine' }, { t: +(s.start + 5.0).toFixed(3), name: 'keys' });
     if (s.id === 'wall') sfx.push({ t: s.start, name: 'searchlight_hum' });

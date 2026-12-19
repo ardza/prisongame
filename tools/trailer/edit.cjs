@@ -88,20 +88,45 @@ function shotSeg(s, file) {
   const grain = s.look === 'ui' ? 5 : 9;
   fc.push(`${v}format=yuv420p,noise=c0s=${grain}:c0f=t+u:c1s=2:c1f=t:c2s=2:c2f=t,vignette=angle=PI/4.6,pad=1920:1080:0:${BAR}:black[pic]`);
   v = '[pic]';
-  // subtitles (lower letterbox bar) and big titles
-  const overlays = [...(s.subs || []).map(([at, d], j) => ({ at, d, png: path.join(WORK, 'cards', `sub_${s.i}_${j}.png`), fin: 0.25, fout: 0.35 })),
-    ...(s.title || []).map(([at, d], j) => ({ at, d, png: path.join(WORK, 'cards', `big_${s.i}_${j}.png`), fin: 0.7, fout: 0.7 }))];
-  for (const o of overlays) {
-    inputs.push('-loop', '1', '-t', String(s.dur), '-framerate', String(FPS), '-i', o.png);
-    const ii = k++;
-    fc.push(`[${ii}:v]format=rgba,fade=in:st=${o.at}:d=${o.fin}:alpha=1,fade=out:st=${(o.at + o.d - o.fout).toFixed(3)}:d=${o.fout}:alpha=1[o${ii}]`);
-    fc.push(`${v}[o${ii}]overlay=0:0:format=auto[v${ii}]`); v = `[v${ii}]`;
-  }
+  // picture fades first, so subtitles in the letterbox bar stay clean through a dip (and can carry over it)
   const fades = [];
   if (s.flashIn) fades.push('fade=in:st=0:d=0.16:color=white');
   else if (s.fadeIn) fades.push(`fade=in:st=0:d=${s.fadeIn}`);
   if (s.fadeOut) fades.push(`fade=out:st=${(s.dur - s.fadeOut).toFixed(3)}:d=${s.fadeOut}`);
-  fc.push(`${v}${fades.length ? fades.join(',') + ',' : ''}format=yuv420p[out]`);
+  if (fades.length) { fc.push(`${v}${fades.join(',')}[fd]`); v = '[fd]'; }
+  v = addOverlays(s, inputs, fc, v, k);
+  fc.push(`${v}format=yuv420p[out]`);
+  ff([...inputs, '-filter_complex', fc.join(';'), '-map', '[out]', '-t', String(s.dur), ...ENC, file]);
+}
+
+// Subtitles (lower letterbox bar) and big titles that touch this segment. A subtitle may run past its own
+// segment's end (a deliberate carry-over across a cut or into a black): it is continued, unfaded, in the next one.
+function overlaysFor(s) {
+  const L = layout(), out = [];
+  for (const o of L) {
+    (o.subs || []).forEach(([at, d], j) => out.push({ g: o.start + at, d, png: path.join(WORK, 'cards', `sub_${o.i}_${j}.png`), fin: 0.25, fout: 0.35 }));
+    (o.title || []).forEach(([at, d], j) => out.push({ g: o.start + at, d, png: path.join(WORK, 'cards', `big_${o.i}_${j}.png`), fin: 0.7, fout: 0.7 }));
+  }
+  return out.map((o) => ({ ...o, at: +(o.g - s.start).toFixed(4) })).filter((o) => o.at < s.dur - 1e-6 && o.at + o.d > 1e-6);
+}
+function addOverlays(s, inputs, fc, v, k) {
+  for (const o of overlaysFor(s)) {
+    inputs.push('-loop', '1', '-t', String(s.dur), '-framerate', String(FPS), '-i', o.png);
+    const ii = k++, f = [];
+    if (o.at >= 0) f.push(`fade=in:st=${o.at}:d=${o.fin}:alpha=1`);
+    const fo = o.at + o.d - o.fout; // fade-out start, in this segment's time
+    if (fo >= 0 && fo < s.dur) f.push(`fade=out:st=${fo.toFixed(3)}:d=${o.fout}:alpha=1`);
+    else if (fo < 0) f.push(`geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip((${(o.at + o.d).toFixed(3)}-T)/${o.fout},0,1)'`); // fade-out began in the previous segment
+    fc.push(`[${ii}:v]format=rgba${f.length ? ',' + f.join(',') : ''}[o${ii}]`);
+    fc.push(`${v}[o${ii}]overlay=0:0:format=auto[v${ii}]`); v = `[v${ii}]`;
+  }
+  return v;
+}
+function blackSeg(s, file) {
+  const inputs = ['-f', 'lavfi', '-i', `color=c=black:s=1920x1080:r=${FPS}:d=${s.dur}`], fc = [];
+  if (!overlaysFor(s).length) return ff([...inputs, ...ENC, file]);
+  const v = addOverlays(s, inputs, fc, '[0:v]', 1);
+  fc.push(`${v}format=yuv420p[out]`);
   ff([...inputs, '-filter_complex', fc.join(';'), '-map', '[out]', '-t', String(s.dur), ...ENC, file]);
 }
 
@@ -114,7 +139,7 @@ function buildPicture() {
     if (ONLY && !ONLY.split(',').includes(String(s.i)) && fs.existsSync(file)) continue;
     process.stdout.write(`seg ${s.i} ${s.kind} ${s.id || ''} @${s.start.toFixed(2)} (${s.dur}s)\n`);
     if (s.kind === 'intro') ff(['-i', INTRO_V, '-vf', `fps=${FPS},trim=duration=${s.dur},setpts=PTS-STARTPTS,scale=1920:1080,format=yuv420p`, '-an', '-t', String(s.dur), ...ENC, file]);
-    else if (s.kind === 'black') ff(['-f', 'lavfi', '-i', `color=c=black:s=1920x1080:r=${FPS}:d=${s.dur}`, ...ENC, file]);
+    else if (s.kind === 'black') blackSeg(s, file);
     else if (s.kind === 'card') ff(['-framerate', String(FPS), '-i', path.join(WORK, 'frames', 'card_' + s.id, '%05d.jpg'), '-vf', `format=gbrp,noise=alls=4:allf=t,format=yuv420p`, '-t', String(s.dur), ...ENC, file]);
     else shotSeg(s, file);
   }

@@ -373,48 +373,137 @@
  ],
  "dialogue": [
   {
-   "t": 9.5,
-   "dur": 3.4
+   "t": 9.7,
+   "dur": 3,
+   "end": 12.7,
+   "who": "Sol",
+   "text": "They bring you in at night, son."
   },
   {
    "t": 13.7,
-   "dur": 2.6
+   "dur": 3,
+   "end": 16.7,
+   "who": "Sol",
+   "text": "So the mainland never sees who goes in."
   },
   {
    "t": 17.2,
-   "dur": 3.3
+   "dur": 3.3,
+   "end": 20.5,
+   "who": "Warden Calloway",
+   "text": "Greywater doesn’t keep men. It keeps time."
   },
   {
    "t": 20.95,
-   "dur": 2.4
+   "dur": 2.4,
+   "end": 23.35,
+   "who": "Captain Rourke",
+   "text": "Count! On your fucking feet!"
   },
   {
-   "t": 29.4,
-   "dur": 1.9
+   "t": 29.15,
+   "dur": 2,
+   "end": 31.15,
+   "who": "Sol",
+   "text": "Everybody belongs to somebody."
   },
   {
-   "t": 31.4,
-   "dur": 2
+   "t": 31.2,
+   "dur": 2.27,
+   "end": 33.47,
+   "who": "Viktor Sorel",
+   "text": "A friend is worth more than a key."
   },
   {
-   "t": 33.9,
-   "dur": 2.9
+   "t": 33.95,
+   "dur": 2.85,
+   "end": 36.8,
+   "who": "Sol",
+   "text": "After lights-out, the guards own the dark."
   },
   {
-   "t": 41.9,
-   "dur": 4
+   "t": 38.4,
+   "dur": 2.9,
+   "end": 41.3,
+   "who": "Sol",
+   "text": "Pick a crew… or a crew picks you."
   },
   {
-   "t": 66.75,
-   "dur": 3
+   "t": 42.3,
+   "dur": 3,
+   "end": 45.3,
+   "who": "Sol",
+   "text": "Getting in costs you a beating."
   },
   {
-   "t": 76.5,
-   "dur": 1.6
+   "t": 48.7,
+   "dur": 2.5,
+   "end": 51.2,
+   "who": "Sol",
+   "text": "Everything in here has a price."
   },
   {
-   "t": 88.1,
-   "dur": 3
+   "t": 53.9,
+   "dur": 2,
+   "end": 55.9,
+   "who": "Sol",
+   "text": "Even the guards."
+  },
+  {
+   "t": 56.35,
+   "dur": 1.95,
+   "end": 58.3,
+   "who": "Sol",
+   "text": "So you scrounge. You plan."
+  },
+  {
+   "t": 65.85,
+   "dur": 2,
+   "end": 67.85,
+   "who": "Sol",
+   "text": "Get caught? You meet the Warden."
+  },
+  {
+   "t": 67.9,
+   "dur": 3.35,
+   "end": 71.25,
+   "who": "Warden Calloway",
+   "text": "My father did this to me once. I turned out marvellous."
+  },
+  {
+   "t": 75.9,
+   "dur": 2.6,
+   "end": 78.5,
+   "who": "Sol",
+   "text": "Some walk out in a guard’s uniform."
+  },
+  {
+   "t": 78.9,
+   "dur": 2,
+   "end": 80.9,
+   "who": "Sol",
+   "text": "Some crawl through the drains."
+  },
+  {
+   "t": 84.8,
+   "dur": 1.6,
+   "end": 86.4,
+   "who": "Sol",
+   "text": "Some just run."
+  },
+  {
+   "t": 87.9,
+   "dur": 3,
+   "end": 90.9,
+   "who": "Sol",
+   "text": "Then the sea. Cold enough to stop your heart."
+  },
+  {
+   "t": 91.05,
+   "dur": 1.5,
+   "end": 92.55,
+   "who": "Sol",
+   "text": "Nobody’s made it yet."
   }
  ],
  "shots": [
