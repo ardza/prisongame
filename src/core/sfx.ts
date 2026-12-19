@@ -110,7 +110,7 @@ class Sfx {
   }
 
   /** Stinger option for the studio intro (picked in the sound lab). */
-  introVariant: SfxVariant = 'D';
+  introVariant: SfxVariant = 'D'; // the owner's pick (2026-12-19)
 
   private introBus: GainNode | null = null;
 
