@@ -4,7 +4,7 @@
 //   node tools/score/render.mjs --edl tools/score/edl.example.json --out /path/to/outdir
 //
 // Options:
-//   --lufs -14       integrated loudness target for mix.wav
+//   --lufs -14.5     integrated loudness target for mix.wav (the trailer mux adds the intro on top)
 //   --tp -1.2        true-peak ceiling (dBTP) for mix.wav
 //   --sfx-gain 1     extra gain on the SFX stem in the mix
 //   --no-analyze     skip the analysis report
@@ -13,7 +13,7 @@
 //   stems/strings.wav stems/brass.wav stems/perc.wav stems/keys.wav stems/fx.wav  (32-bit float)
 //   score.wav  (music only, ducked under dialogue; 32-bit float)
 //   sfx.wav    (sound effects only; 32-bit float)
-//   mix.wav    (score + sfx, mastered to -14 LUFS / -1.2 dBTP; 24-bit PCM)
+//   mix.wav    (score + sfx, mastered to -14.5 LUFS / -1.2 dBTP; 24-bit PCM)
 //   beats.json (beat/bar grid, chords and motif for the editor)
 //   report.json (loudness, peaks, hit-timing check)
 //
@@ -26,7 +26,7 @@ import {
   SR, Stereo, Biquad, filtS, chorus, width, convolve, makeHall, compress, limit, loudness,
   dbToGain, gainToDb, wavFloat, wav24, peakDb, truePeakTrack,
 } from './lib/dsp.mjs';
-import { compose } from './lib/compose.mjs';
+import { compose, resolveSilences, sectionMood } from './lib/compose.mjs';
 import { renderSfx } from './lib/sfx.mjs';
 import { analyze } from './lib/analyze.mjs';
 
@@ -38,7 +38,7 @@ if (!edlPath || !outDir) {
   console.error('usage: node tools/score/render.mjs --edl <edl.json> --out <dir> [--lufs -14] [--tp -1.2] [--sfx-gain 1]');
   process.exit(1);
 }
-const TARGET = +opt('--lufs', -14), CEIL = +opt('--tp', -1.2), SFX_GAIN = +opt('--sfx-gain', 1);
+const TARGET = +opt('--lufs', -14.5), CEIL = +opt('--tp', -1.2), SFX_GAIN = +opt('--sfx-gain', 1);
 const edl = JSON.parse(fs.readFileSync(edlPath, 'utf8'));
 fs.mkdirSync(path.join(outDir, 'stems'), { recursive: true });
 
@@ -58,7 +58,7 @@ const halls = {
 
 // Eras: everything before a "silence" hit lives in one set of stems, everything after
 // in the next, so reverb tails from before the cut cannot leak into the title.
-const silenceTimes = (edl.hits ?? []).filter((h) => h.kind === 'silence').map((h) => h.t).sort((a, b) => a - b);
+const silenceTimes = resolveSilences(edl).silences.map((w) => w.t);
 const eras = [];
 function era(t) {
   let k = 0;
@@ -100,15 +100,15 @@ function eraGate(k) {
     const c = Math.floor(silences[k].t * SR);
     for (let i = Math.max(0, c - cut); i < N; i++) g[i] *= i >= c ? 0 : (c - i) / cut;
   }
-  const fo = Math.floor(2.2 * SR);
-  for (let i = Math.max(0, N - fo); i < N; i++) g[i] *= Math.pow((N - i) / fo, 1.5);
+  const fo = Math.floor(1.8 * SR);
+  for (let i = Math.max(0, N - fo); i < N; i++) g[i] *= (N - i) / fo;
   return g;
 }
 
 function sectionMask(moods, fade) {
   const m = new Float32Array(N);
   for (const s of edl.sections ?? []) {
-    if (!moods.includes(s.mood)) continue;
+    if (!moods.includes(sectionMood(s).mood)) continue;
     for (let i = Math.max(0, Math.floor((s.start - fade) * SR)); i < Math.min(N, Math.ceil((s.end + fade) * SR)); i++) {
       const t = i / SR;
       m[i] = Math.max(m[i], Math.min(1, (t - (s.start - fade)) / fade, ((s.end + fade) - t) / fade));

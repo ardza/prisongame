@@ -408,12 +408,77 @@ const recipes = {
     placeMono(stem, x, t, 0.55 * vel, 0, 0.35);
   },
 
+  /** Dry office room tone: air handling, a faint mains hum, very little room. */
+  room_tone(stem, { t, dur = 4, vel = 1, seed }) {
+    const r = rng(seed);
+    const n = Math.floor(dur * SR);
+    const x = pink(n, r);
+    filt(x, 'lp', 900, 0.7); filt(x, 'hp', 90, 0.7);
+    for (let i = 0; i < n; i++) x[i] = x[i] * 1.2 + 0.02 * Math.sin(2 * Math.PI * 120 * i / SR);
+    fadeEdges(x, 0.08, 0.004);
+    placeMono(stem, x, t, 0.25 * vel, 0, 0.05);
+  },
+
+  /** Wall clock: tick-tock once a second, dry. */
+  clock_tick(stem, { t, dur = 4, vel = 1, seed }) {
+    const r = rng(seed);
+    for (let k = 0, st = t; st < t + dur; k++, st += 1) {
+      const m = Math.floor(0.06 * SR);
+      const x = noise(m, r);
+      filt(x, 'bp', k % 2 ? 2300 : 3100, 4);
+      for (let i = 0; i < m; i++) x[i] *= Math.exp(-i / SR / 0.006);
+      fadeEdges(x, 0.0002, 0.01);
+      placeMono(stem, x, st, 0.8 * vel, 0.3, 0.06);
+    }
+  },
+
+  /** A hard open-hand smack: skin slap crack plus a body thump. */
+  smack(stem, { t, vel = 1, seed }) {
+    const r = rng(seed);
+    const m = Math.floor(0.25 * SR);
+    const a = noise(m, r), b = noise(m, r);
+    filt(a, 'bp', 2600, 0.9); filt(a, 'peak', 5500, 1, 4);
+    filt(b, 'lp', 500, 0.7);
+    let ph = 0;
+    for (let i = 0; i < m; i++) {
+      const tt = i / SR;
+      ph += 2 * Math.PI * 140 * (1 + 0.6 * Math.exp(-tt / 0.01)) / SR;
+      a[i] = a[i] * Math.exp(-tt / 0.012) * 3 + b[i] * Math.exp(-tt / 0.03) * 1.5 + Math.sin(ph) * Math.exp(-tt / 0.04) * 0.5;
+    }
+    saturate(a, 2.5);
+    fadeEdges(a, 0.0002, 0.02);
+    placeMono(stem, a, t, 1.6 * vel, 0, 0.25);
+  },
+
+  /** Sea at dawn: slow breaking swells and backwash hiss. */
+  sea_waves(stem, { t, dur = 6, vel = 1, seed }) {
+    const r = rng(seed);
+    const n = Math.floor(dur * SR);
+    for (let ch = 0; ch < 2; ch++) {
+      const x = pink(n, r), hiss = noise(n, r);
+      const d = drift(n, r, 0.6);
+      const lp = new Biquad('lp', 800, 0.7), hp = new Biquad('hp', 2500, 0.7);
+      const per = 4.6 + ch * 0.7, off = r() * per;
+      for (let i = 0; i < n; i++) {
+        const tt = i / SR + off;
+        const u = (tt % per) / per;
+        const swell = Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.4)), 2);
+        if ((i & 63) === 0) lp.set('lp', 400 + 2200 * swell, 0.7);
+        x[i] = lp.p(x[i]) * (0.35 + 0.65 * swell) * (0.8 + 0.2 * d[i]) * 1.6 + hp.p(hiss[i]) * 0.12 * swell;
+      }
+      fadeEdges(x, 0.5, 0.004);
+      placeMono(stem, x, t, 0.4 * vel, ch ? 0.7 : -0.7, 0.2);
+    }
+  },
+
   heartbeat(stem, { t, dur = 4, vel = 1 }) {
     for (let st = t; st < t + dur; st += 0.86) hb(stem, { t: st, vel: vel * 0.9, send: 0.02 });
   },
 };
 recipes.siren = recipes.alarm_siren;
 recipes.foghorn_distant = recipes.foghorn;
+recipes.spank = recipes.smack;
+recipes.waves = recipes.sea_waves;
 
 export const SFX_NAMES = Object.keys(recipes);
 

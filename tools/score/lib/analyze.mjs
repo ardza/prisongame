@@ -17,14 +17,15 @@ export function analyze(mix, edl, silences, extra = {}) {
   const hits = [];
   for (const h of edl.hits ?? []) {
     if (h.kind === 'silence') {
-      const w = silences.find((s) => Math.abs(s.t - h.t) < 1e-6);
+      const w = silences.find((s) => (s.hits ?? [s.t]).includes(h.t));
+      if (!w) { hits.push({ kind: h.kind, t: h.t, note: 'ignored (inside a shot, no black nearby)' }); continue; }
       let e = 0, c = 0;
       const a = Math.floor((w.t + 0.002) * SR), b = Math.floor((w.resume - 0.002) * SR);
       for (let i = a; i < b; i++) { e += mix.L[i] * mix.L[i] + mix.R[i] * mix.R[i]; c++; }
       // Energy just before the cut, to prove it is a hard cut.
       let eb = 0;
       for (let i = a - Math.floor(0.2 * SR); i < a - Math.floor(0.01 * SR); i++) eb += mix.L[i] * mix.L[i] + mix.R[i] * mix.R[i];
-      hits.push({ kind: h.kind, t: h.t, rmsDb: e === 0 ? -Infinity : +(10 * Math.log10(e / c)).toFixed(1), beforeDb: +(10 * Math.log10(eb / (0.19 * SR))).toFixed(1), silenceSec: +(w.resume - w.t).toFixed(2) });
+      hits.push({ kind: h.kind, t: h.t, window: [w.t, w.resume], rmsDb: e === 0 ? -Infinity : +(10 * Math.log10(e / c)).toFixed(1), beforeDb: +(10 * Math.log10(eb / (0.19 * SR))).toFixed(1), silenceSec: +(w.resume - w.t).toFixed(2) });
       continue;
     }
     if (h.kind === 'riser_to') {
@@ -64,6 +65,29 @@ export function analyze(mix, edl, silences, extra = {}) {
     const lu = seg.n > 0.5 * SR ? loudness(seg).integrated : NaN;
     sections.push({ name: s.name, mood: s.mood, lufs: +lu.toFixed(1), lowMidSharePct: +(100 * el / Math.max(1e-12, et)).toFixed(1) });
   }
+  // Per-second RMS, and every shot/card span checked for dead air (100 ms frames below -60 dBFS).
+  const perSecondRmsDb = [];
+  for (let s = 0; s + SR <= n; s += SR) {
+    let e = 0;
+    for (let i = s; i < s + SR; i++) e += mix.L[i] * mix.L[i] + mix.R[i] * mix.R[i];
+    perSecondRmsDb.push(e === 0 ? -Infinity : +(10 * Math.log10(e / (2 * SR))).toFixed(1));
+  }
+  const spans = [];
+  for (const sh of edl.shots ?? []) {
+    if (sh.kind === 'intro') continue;
+    const fr = Math.floor(0.1 * SR);
+    let run = 0, maxRun = 0, et = 0, cnt = 0;
+    for (let s = Math.floor(sh.start * SR); s + fr <= Math.min(n, Math.floor(sh.end * SR)); s += fr) {
+      let e = 0;
+      for (let i = s; i < s + fr; i++) e += mix.L[i] * mix.L[i] + mix.R[i] * mix.R[i];
+      et += e; cnt += fr;
+      const db = 10 * Math.log10(e / (2 * fr) + 1e-30);
+      run = db < -60 ? run + 1 : 0; if (run > maxRun) maxRun = run;
+    }
+    const rms = et === 0 ? -Infinity : +(10 * Math.log10(et / (2 * cnt))).toFixed(1);
+    const silentSec = +(maxRun * 0.1).toFixed(1);
+    spans.push({ start: sh.start, end: sh.end, kind: sh.kind, id: sh.id, rmsDb: rms, longestSilentRunSec: silentSec, ok: sh.kind === 'black' ? true : silentSec < 0.3 });
+  }
   let dcL = 0, dcR = 0, clips = 0;
   for (let i = 0; i < n; i++) { dcL += mix.L[i]; dcR += mix.R[i]; if (Math.abs(mix.L[i]) >= 0.999 || Math.abs(mix.R[i]) >= 0.999) clips++; }
   let preIntroPeak = 0;
@@ -73,6 +97,6 @@ export function analyze(mix, edl, silences, extra = {}) {
     compressorMaxGrDb: +extra.compressorMaxGrDb.toFixed(1), limiterMaxGrDb: +extra.limiterMaxGrDb.toFixed(1),
     dcOffset: [+(dcL / n).toExponential(2), +(dcR / n).toExponential(2)], clippedSamples: clips,
     preIntroPeakDb: +gainToDb(preIntroPeak).toFixed(1),
-    sections, hits,
+    sections, hits, spans, perSecondRmsDb,
   };
 }

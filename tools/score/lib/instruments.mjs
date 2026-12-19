@@ -593,3 +593,30 @@ export function legatoLine(stem, notes, o = {}) {
   place(stem, L, R, t0, 0.5, send);
 }
 function smooth01(x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
+
+/** Pizzicato: Karplus-Strong plucked string with a short wooden body. */
+export function pizz(stem, { t, midi, vel = 0.4, pan = -0.2, send = 0.12, seed = nextSeed() }) {
+  const r = rng(seed);
+  const f = mtof(midi), n = Math.floor(0.7 * SR);
+  const D = SR / f, Di = Math.floor(D), fr = D - Di;
+  const buf = new Float32Array(Di + 2);
+  for (let i = 0; i < buf.length; i++) buf[i] = (r() * 2 - 1) * (0.5 + 0.5 * Math.sin(Math.PI * i / buf.length));
+  const x = new Float32Array(n);
+  let idx = 0, prev = 0;
+  const damp = 0.996 - 0.0008 * Math.max(0, midi - 50) / 10;
+  for (let i = 0; i < n; i++) {
+    const a = buf[idx % buf.length], b = buf[(idx + 1) % buf.length];
+    const y = a * (1 - fr) + b * fr;
+    const out = 0.5 * (y + prev) * damp;
+    prev = y;
+    buf[idx % buf.length] = out;
+    idx++;
+    x[i] = out;
+  }
+  filt(x, 'lp', 2200, 0.7);
+  filt(x, 'peak', 420, 1.2, 3);
+  filt(x, 'hp', 70, 0.7);
+  for (let i = 0; i < n; i++) x[i] *= Math.exp(-i / SR / 0.22);
+  fadeEdges(x, 0.0005, 0.05);
+  placeMono(stem, x, t, 0.5 * vel, pan, send);
+}
