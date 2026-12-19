@@ -1,7 +1,8 @@
 import { Game } from '../game/game';
 import { TILE, MAP_W, MAP_H, T, Obj, Door } from '../world/map';
 import { floorTex, tileVariant, wallFace } from './textures';
-import { drawPerson } from './people';
+import { drawActor, personSortKey } from './people';
+import { fx } from './fx';
 import { clamp, shade, hash2 } from '../core/util';
 
 const WALL_H = 22;
@@ -35,12 +36,9 @@ export class Renderer {
 
   render(g: Game, dt: number) {
     this.t += dt;
+    // character animation, particles, camera follow / look-ahead / smooth zoom / shake
+    const { shx, shy } = fx.frame(g, this, dt);
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
-    // camera follow
-    const p = g.player;
-    cam.x += (p.x - cam.x) * Math.min(1, dt * 6);
-    cam.y += (p.y - 16 - cam.y) * Math.min(1, dt * 6);
-    const shx = g.shake ? (Math.random() - 0.5) * 8 * g.shake : 0, shy = g.shake ? (Math.random() - 0.5) * 8 * g.shake : 0;
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.fillStyle = '#0b1218'; ctx.fillRect(0, 0, this.W, this.H);
@@ -97,17 +95,20 @@ export class Renderer {
     for (const per of g.people) {
       if (per.hidden) continue;
       if (per.x < (x0 - 1) * TILE || per.x > (x1 + 1) * TILE || per.y < (y0 - 1) * TILE || per.y > (y1 + 2) * TILE) continue;
-      list.push({ k: per.y + (per.sleeping ? 48 : 0), f: () => drawPerson(ctx, per.ap, per.x, per.y, per.dir, per.moving ? per.walk : 0, { sleeping: per.sleeping, ko: per.ko > 0, flash: per.flash || (per === g.player ? g.hitFlash : 0) }) });
+      list.push({ k: personSortKey(per), f: () => drawActor(ctx, per, g, this.t) });
     }
     list.sort((a, b) => a.k - b.k);
     for (const it of list) it.f();
+    fx.drawWorld(ctx, this);
 
     // ── lighting ──
     this.drawLighting(g, x0, x1, y0, y1);
+    fx.drawEmissive(ctx, this);
 
     // ── overhead UI in world space ──
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawOverheads(g);
+    fx.drawScreen(ctx, this, g);
   }
 
   private inView(x: number, y: number, x0: number, x1: number, y0: number, y1: number) { return x >= x0 - 4 && x <= x1 && y >= y0 - 4 && y <= y1; }
@@ -521,32 +522,7 @@ export class Renderer {
   }
 
   private drawOverheads(g: Game) {
-    const ctx = this.ctx, z = this.cam.zoom;
-    const ws = (x: number, y: number) => ({ x: (x - this.cam.x) * z + this.W / 2, y: (y - this.cam.y) * z + this.H / 2 });
-    ctx.textAlign = 'center';
-    for (const p of g.people) {
-      if (p.hidden) continue;
-      const s = ws(p.x, p.y - 44);
-      if (s.x < -100 || s.x > this.W + 100 || s.y < -100 || s.y > this.H + 100) continue;
-      if (p.kind === 'guard' && (p.alert > 0.05 || p.gstate === 'chase')) {
-        const ch = p.gstate === 'chase' ? '!' : '?';
-        ctx.font = `bold ${14 + z * 3}px Oswald, sans-serif`;
-        ctx.fillStyle = p.gstate === 'chase' ? '#ff4a3d' : '#ffb02e';
-        ctx.fillText(ch, s.x, s.y - 6);
-        if (p.gstate !== 'chase') { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(s.x - 14, s.y, 28, 4); ctx.fillStyle = '#ffb02e'; ctx.fillRect(s.x - 14, s.y, 28 * p.alert, 4); }
-      }
-      if (p.sleeping && p !== g.player) { ctx.font = `italic ${10 + z * 2}px Georgia, serif`; ctx.fillStyle = 'rgba(220,230,255,0.6)'; ctx.fillText('z', s.x + 10 + Math.sin(this.t * 2 + p.id) * 3, s.y + 26 - ((this.t * 8 + p.id * 5) % 14)); }
-      if (p.barkT > 0 && p.bark) {
-        ctx.font = `600 ${10 + z * 1.5}px "Source Sans 3", sans-serif`;
-        const w = ctx.measureText(p.bark).width + 14;
-        ctx.globalAlpha = clamp(p.barkT, 0, 1);
-        ctx.fillStyle = 'rgba(16,20,26,0.85)'; ctx.beginPath(); ctx.roundRect(s.x - w / 2, s.y - 26, w, 20, 6); ctx.fill();
-        ctx.fillStyle = '#f2ead8'; ctx.fillText(p.bark, s.x, s.y - 12);
-        ctx.globalAlpha = 1;
-      }
-      if (p.hostile) { ctx.font = `bold ${10 + z * 2}px sans-serif`; ctx.fillStyle = '#ff6b5b'; ctx.fillText('✊', s.x, s.y - 4); }
-    }
-    ctx.textAlign = 'left';
+    fx.drawOverheads(this.ctx, this, g);
   }
 }
 

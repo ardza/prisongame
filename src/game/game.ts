@@ -608,6 +608,7 @@ export class Game {
   action(label: string, secs: number, done: () => void, illegal = false) {
     if (illegal) this.flags.illegalUntil = performance.now() + secs * 1000;
     this.busyT = secs; this.warp = 6;
+    this.player.act = label; // drives the player's action animation (render/people.ts)
     this.ui.busy(label, secs, () => { this.busyT = 0; this.warp = 1; done(); });
   }
 
@@ -880,6 +881,7 @@ export class Game {
     }
     p.sleeping = false;
     const goal = this.goalFor(p);
+    p.goalTag = goal?.tag; // lets the renderer pose NPCs at their schedule spot (eating, lifting, working)
     if (goal) this.walkTo(p, goal.x, goal.y, dt);
     if (!p.moving) {
       p.idle -= dt;
