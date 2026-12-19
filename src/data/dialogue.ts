@@ -323,7 +323,7 @@ export const DIALOGUE: Record<string, DTree> = {
   pell: {
     start: (g) => {
       if (!g.flags.met_pell) return 'intro';
-      if (g.has('ledger') && !g.flags.letter_given) return 'ledger';
+      if (g.has('ledger') && !g.flags.letter_given && g.relOf('pell') >= 25) return 'ledger';
       if (!g.player.job) return 'job';
       return 'idle';
     },
@@ -367,6 +367,7 @@ export const DIALOGUE: Record<string, DTree> = {
           { text: 'How\'s your shift going? (+rel)', if: (g) => !g.flags[`pellchat_${g.day}`], do: (g) => { g.flags[`pellchat_${g.day}`] = true; g.addRel('pell', 4); g.trainCha(1); }, next: 'chat' },
           { text: 'Give her a coffee.', if: (g) => g.has('coffee'), do: (g) => { g.take('coffee'); g.addRel('pell', 8); }, next: 'chat' },
           { text: 'Could you mail a letter for Moss? Not through Rourke.', if: (g) => carryingLetter(g), next: 'letter' },
+          { text: 'Show her the ledger.', if: (g) => g.has('ledger') && !g.flags.letter_given, next: 'ledger' },
           { text: 'What happens to men who get "transferred"?', if: (g) => g.flags.ch >= 3 && g.relOf('pell') >= 15 && !g.flags.pell_doubt, next: 'doubt' },
           bye(),
         ],

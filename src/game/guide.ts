@@ -59,7 +59,8 @@ export class Guide {
     const cell = g.map.cells[(g.player.cell || 3) - 1];
     const inCell = g.inOwnCell(g.player);
     // ── routine: roll call / lights out ──
-    if (pr === 'rollcall' && !inCell) return this.spot(cell.x + 2, cell.y + 1, `Roll call — back to Cell ${cell.id}`, `Count at ${t < 720 ? '06:35' : '21:50'}`, 'routine');
+    const beforeCount = t < 395 || (t >= 720 && t < 1310);
+    if (pr === 'rollcall' && !inCell && beforeCount) return this.spot(cell.x + 2, cell.y + 1, `Roll call — back to Cell ${cell.id}`, `Count at ${t < 720 ? '06:35' : '21:50'}`, 'routine');
     if (pr === 'lockdown' && !inCell && t >= 1320 && t < 1340 && !f.night_plan) return this.spot(cell.x + 2, cell.y + 1, `Lights out — Cell ${cell.id}`, 'Out after lights-out is an infraction', 'routine');
     // ── chapter objectives, then today's shift, then whatever the story is waiting on ──
     const s = this.story();
@@ -127,7 +128,7 @@ export class Guide {
       }
       case 5: {
         if (!f.letter_given) {
-          if (g.has('ledger')) return this.person('pell', g.relOf('pell') >= 25 ? 'Give the ledger to Pell' : `Earn Pell's trust (${Math.round(g.relOf('pell'))}/25) — or escape`);
+          if (g.has('ledger')) return this.person('pell', g.relOf('pell') >= 25 ? 'Give the ledger to Pell' : `Earn Pell's trust (${Math.round(g.relOf('pell'))}/25) — or escape`, 'Talk to her every day; coffee helps');
           return null;
         }
         return null;
@@ -161,7 +162,7 @@ export class Guide {
     // roll call reminder: ten minutes before the count, if you're not home
     if ((t === 380 || t === 1295) && !inCell && !g.flags.escaping) g.notify(`Count in ${t === 380 ? 15 : 15} minutes. Get back to Cell ${p.cell || 3} or it's an infraction.`, 'warn');
     // a guard who sees you out during a count shouts you home (no chase — the missed count is the penalty)
-    if (g.period.id === 'rollcall' && !inCell && t % 4 === 0 && !g.flags.escaping) {
+    if (g.period.id === 'rollcall' && !inCell && t % 4 === 0 && !g.flags.escaping && (t < 395 || (t >= 720 && t < 1310))) {
       const gd = g.people.find((o) => o.kind === 'guard' && !o.hidden && o.gstate !== 'chase' && dist(o.x, o.y, p.x, p.y) < 7 * TILE && g.los(o.x, o.y - 12, p.x, p.y - 12));
       if (gd) { gd.dir = Math.atan2(p.y - gd.y, p.x - gd.x); gd.bark = g.pick(['Count! Back to your cell!', `${g.profile.number}! Bars. Now.`, 'You deaf? It\'s count time!']); gd.barkT = 2.5; }
     }
