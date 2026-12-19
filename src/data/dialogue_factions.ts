@@ -49,20 +49,20 @@ const joinOpts = (f: FID, ask: string): DOpt[] => [
 ];
 
 export const FX_DIALOGUE: Record<string, DTree> = {
-  // ───────────────────────── GAFF (Pier Nine) ─────────────────────────
+  // ───────────────────────── GAFF (Dock Boys) ─────────────────────────
   gaff: {
     start: (g) => (!g.flags.met_gaff ? 'intro' : 'idle'),
     nodes: {
       intro: {
-        text: (g) => `You're the one in Cell Three. With the Kid. ${g.flags.viktor_deal === 'refused' ? 'Heard you told the landlord no. To his face. I\'ve been here two years and I\'ve only seen that once, and it was me.' : g.flags.viktor_deal ? 'Heard you\'re running packages for the landlord already. Fast work. Shame about who for.' : 'Haven\'t picked a table yet. Smart. Everybody here wants to seat you.'} I'm Gaff. This is Pier Nine. The court's ours, the east end of the block's ours, and by summer the rest of it will be.`,
+        text: (g) => `You're the one in Cell Three. With the Kid. ${g.flags.viktor_deal === 'refused' ? 'Heard you told the landlord no. To his face. I\'ve been here two years and I\'ve only seen that once, and it was me.' : g.flags.viktor_deal ? 'Heard you\'re running packages for the landlord already. Fast work. Shame about who for.' : 'Haven\'t picked a table yet. Smart. Everybody here wants to seat you.'} I'm Gaff. These are the Dock Boys. The court's ours, the east end of the block's ours, and by summer the rest of it will be.`,
         do: (g) => { g.flags.met_gaff = true; U(g).adjust('pier', 2, '', true); },
         options: [
           { text: 'Why "Gaff"?', next: 'name' },
-          { text: 'What\'s Pier Nine?', next: 'what' },
+          { text: 'Who are the Dock Boys?', next: 'what' },
           bye('Good luck with summer.'),
         ],
       },
-      name: { text: 'A gaff\'s a hook on a pole. You use it to drag the big fish onto the boat after somebody else did the hard part of catching it. ...I was twelve. Guys on the pier thought it was funny. I made it not funny.', options: [{ text: 'What\'s Pier Nine?', next: 'what' }, bye()] },
+      name: { text: 'A gaff\'s a hook on a pole. You use it to drag the big fish onto the boat after somebody else did the hard part of catching it. ...I was twelve. Guys on the pier thought it was funny. I made it not funny.', options: [{ text: 'Who are the Dock Boys?', next: 'what' }, bye()] },
       what: {
         text: 'Ninth Street docks. Most of us grew up under the same pier, hauling nets for men who paid on Friday if they felt like it. Then we came here and found out it\'s the same pier. Viktor\'s just the guy with the cash box. We tax the fish, we fence what walks out of the workshop, and nobody — nobody — lays a hand on one of us without it coming back on him twice.',
         options: [...joinOpts('pier', 'I want in.'), bye('Noted.')],
@@ -70,7 +70,7 @@ export const FX_DIALOGUE: Record<string, DTree> = {
       idle: {
         text: (g) => {
           const u = U(g);
-          if (u.s.joined === 'pier') return g.pick(['There he is. Orange looks good on you.', 'The landlord\'s men are counting us. Let \'em count.', `Keep your chin up, ${first(g)}. Pier don't bow.`]);
+          if (u.s.joined === 'pier') return g.pick(['There he is. Orange looks good on you.', 'The landlord\'s men are counting us. Let \'em count.', `Keep your chin up, ${first(g)}. Dock Boys don't bow.`]);
           if (st(g, 'pier') <= -30) return 'You got a lot of nerve walking onto my court.';
           if (u.s.joined === 'table') return 'Look who it is. The landlord\'s new tenant. What, he send you to collect?';
           return g.pick(['Fish. You still breathing? Good. That means somebody\'s been paying for you.', 'You want something or you just like the view? The court\'s got the best one. You can see the boat from here at night.', 'The landlord\'s getting slow. You can see it in how he sits.']);
@@ -79,9 +79,9 @@ export const FX_DIALOGUE: Record<string, DTree> = {
         options: [
           ...jobOpts('pier'),
           ...joinOpts('pier', 'I want in.'),
-          { text: 'Let\'s see what the Pier\'s selling.', if: (g) => !U(g).eco.refuses('pier'), do: (g) => U(g).eco.openMarket('pier'), next: null },
+          { text: 'Let\'s see what the Dock Boys are selling.', if: (g) => !U(g).eco.refuses('pier'), do: (g) => U(g).eco.openMarket('pier'), next: null },
           { text: 'Rourke\'s night boat. Your boys load it, don\'t they?', if: (g) => g.flags.ch >= 3 && !g.flags.gaff_ferry, next: 'ferry' },
-          { text: 'What\'s Pier Nine about?', next: 'what' },
+          { text: 'What are the Dock Boys about?', next: 'what' },
           bye(),
         ],
       },
@@ -93,11 +93,11 @@ export const FX_DIALOGUE: Record<string, DTree> = {
       },
       war: { text: 'Everything in here\'s a war. Most people just lose theirs slowly. Door\'s open when you grow a spine.', options: [bye()] },
       init_wait: { text: 'Nobody\'s told me a story about you yet. Weights. Daylight. Witnesses.', options: [bye()] },
-      init_done: { text: '...Yeah. I heard. Half the yard heard. Brick\'s been looking at the ground all afternoon like he dropped something. Here — orange. Tie it on your arm. You\'re Pier now. Somebody touches you, they touch all of us.', mood: 'happy', do: (g) => U(g).join('pier'), options: [bye('Pier Nine.')] },
-      leave: { text: 'Out. Nobody leaves the pier dry, you know that? ...Fine. Take it off. But the next time you\'re alone in the shower, don\'t expect anybody to hear you.', mood: 'angry', options: [{ text: 'Take the orange off.', do: (g) => { U(g).leave('pier', 'Gaff doesn\'t forgive that.'); U(g).adjust('pier', -40, 'you walked out on Pier Nine'); U(g).s.hit = { fid: 'pier', why: 'left' }; }, next: null }, bye('Forget I said it.')] },
+      init_done: { text: '...Yeah. I heard. Half the yard heard. Brick\'s been looking at the ground all afternoon like he dropped something. Here — orange. Tie it on your arm. You\'re a Dock Boy now. Somebody touches you, they touch all of us.', mood: 'happy', do: (g) => U(g).join('pier'), options: [bye('Ninth Street.')] },
+      leave: { text: 'Out. Nobody leaves the pier dry, you know that? ...Fine. Take it off. But the next time you\'re alone in the shower, don\'t expect anybody to hear you.', mood: 'angry', options: [{ text: 'Take the orange off.', do: (g) => { U(g).leave('pier', 'Gaff doesn\'t forgive that.'); U(g).adjust('pier', -40, 'you walked out on the Dock Boys'); U(g).s.hit = { fid: 'pier', why: 'left' }; }, next: null }, bye('Forget I said it.')] },
       ferry: {
         text: 'Two packs a crate. Rourke picks a few of us after lights-out, walks us down to the dock, we load, we come back. Easy. Except Teddy Ruiz went down to load one night and didn\'t come back up. Rourke says he got transferred. Teddy couldn\'t spell transferred. ...Don\'t look at me like that. You think I don\'t know what I\'m loading? I know. I just don\'t know what to do about it.',
-        mood: 'sad', do: (g) => { g.flags.gaff_ferry = true; U(g).adjust('pier', 3, '', true); U(g).log('Gaff admitted Pier Nine loads the night boat for Rourke.'); },
+        mood: 'sad', do: (g) => { g.flags.gaff_ferry = true; U(g).adjust('pier', 3, '', true); U(g).log('Gaff admitted the Dock Boys load the night boat for Rourke.'); },
         options: [{ text: 'Then help me stop it.', next: 'ferry2' }, bye('I won\'t tell anyone.')],
       },
       ferry2: { text: 'Stop it. Listen to you. ...The list of who goes down to the dock is on the guard room duty desk. Clipboard. Rourke\'s handwriting. If somebody was going to do something stupid, that\'s where I\'d start. I didn\'t tell you that.', options: [bye()] },
@@ -105,16 +105,16 @@ export const FX_DIALOGUE: Record<string, DTree> = {
     },
   },
 
-  // ───────────────────────── BROTHER SOL (Long Count) ─────────────────────────
+  // ───────────────────────── BROTHER SOL (Old Heads) ─────────────────────────
   sol: {
     start: (g) => (!g.flags.met_sol ? 'intro' : 'idle'),
     nodes: {
       intro: {
         text: (g) => `Mind the tomatoes. ...Thank you. My name is Solomon Fairley. In 1989 I killed a man named Curtis Bell with a cargo hook, over money I don't remember the amount of. I say that to everybody I meet, so I never get comfortable with it. ${g.flags.met_moss ? 'Augustus says you\'ve been to the library. He doesn\'t say that about many people.' : 'You should go and meet Augustus in the library. Moss. He\'s my cellmate, and the only man here who cheats at chess worse than I do.'}`,
         do: (g) => { g.flags.met_sol = true; },
-        options: [{ text: 'Why tell people that?', next: 'why' }, { text: 'Who are the Long Count?', next: 'what' }, bye('Nice to meet you, Sol.')],
+        options: [{ text: 'Why tell people that?', next: 'why' }, { text: 'Who are the Old Heads?', next: 'what' }, bye('Nice to meet you, Sol.')],
       },
-      why: { text: 'Because in here, the worst thing that can happen to a man isn\'t a beating. It\'s forgetting what he is. The young ones forget by the second year. Then they\'re just weather.', options: [{ text: 'Who are the Long Count?', next: 'what' }, bye()] },
+      why: { text: 'Because in here, the worst thing that can happen to a man isn\'t a beating. It\'s forgetting what he is. The young ones forget by the second year. Then they\'re just weather.', options: [{ text: 'Who are the Old Heads?', next: 'what' }, bye()] },
       what: {
         text: 'Lifers, mostly. Long-timers. Men who count years instead of days because the days got too heavy to carry. We don\'t sell anything. We don\'t start anything. We keep the garden and we keep our word. And when a boy who\'s trying to do his time right gets cornered in a stairwell, sometimes four old men happen to be walking by.',
         options: [...joinOpts('count', 'I\'d like to be counted.'), bye('Thank you.')],
@@ -133,7 +133,7 @@ export const FX_DIALOGUE: Record<string, DTree> = {
           { text: 'Brick won\'t let it go. Can you talk to Viktor?', if: (g) => g.flags.viktor_deal === 'refused' && !g.flags.brick_settled && st(g, 'count') >= 30, next: 'brick' },
           { text: 'I\'m in deep with the Clerk.', if: (g) => !!U(g).s.debt && U(g).s.debt!.strikes > 0 && st(g, 'count') >= 30 && !g.flags.sol_debt, next: 'debt' },
           { text: 'The night transfers. You\'ve been counting them.', if: (g) => g.flags.ch >= 3 && !g.flags.sol_ferry, next: 'ferry' },
-          { text: 'Who are the Long Count?', next: 'what' },
+          { text: 'Who are the Old Heads?', next: 'what' },
           bye(),
         ],
       },
@@ -143,7 +143,7 @@ export const FX_DIALOGUE: Record<string, DTree> = {
         options: [{ text: 'Three days. I can do that.', do: (g) => U(g).startInit('count'), next: null }, bye('I\'ll think about it.')],
       },
       init_wait: { text: (g) => `${U(g).s.init?.clean || 0} clean days so far. The counting's the easy part, son. It's the not-hitting-anybody that gets people.`, options: [bye()] },
-      init_done: { text: 'Hold out your wrist. ...It\'s garden twine. It isn\'t much. Neither are we, one at a time. Welcome to the Long Count, brother.', mood: 'happy', do: (g) => U(g).join('count'), options: [bye('Thank you, Sol.')] },
+      init_done: { text: 'Hold out your wrist. ...It\'s garden twine. It isn\'t much. Neither are we, one at a time. Welcome to the Old Heads, brother.', mood: 'happy', do: (g) => U(g).join('count'), options: [bye('Thank you, Sol.')] },
       leave: { text: 'You can take the twine off any time. We\'ll still nod at you in the yard. That\'s how it works with us.', options: [{ text: 'Take it off.', do: (g) => U(g).leave('count', 'No hard feelings. Sol means it.'), next: null }, bye('No. Not yet.')] },
       brick: {
         text: 'Viktor and I have an arrangement older than you. I don\'t ask often. ...Alright. I\'ll walk over to the weights after supper and tell him the matter\'s closed. He\'ll do it, because he likes owing me less than he likes Brick\'s knuckles. You\'ll owe me something too, someday. I\'ll know what it is when I see it.',
@@ -163,21 +163,21 @@ export const FX_DIALOGUE: Record<string, DTree> = {
     },
   },
 
-  // ───────────────────────── CLERK (the Table) ─────────────────────────
+  // ───────────────────────── CLERK (the Syndicate) ─────────────────────────
   clerk: {
     start: (g) => (!g.flags.met_clerk ? 'intro' : 'idle'),
     nodes: {
       intro: {
-        text: (g) => `Rennick. People say "Clerk," which is accurate and therefore fine. I keep the Table's numbers. ${g.flags.met_viktor ? 'Viktor mentioned you. He mentions very few people, so I wrote it down — figuratively.' : 'Viktor will want to see you. Everybody\'s first conversation is with Viktor. Their second is with me.'} I sell, I buy, I lend. I don't haggle. Haggling is just lying in both directions.`,
+        text: (g) => `Rennick. People say "Clerk," which is accurate and therefore fine. I keep the Syndicate's numbers. ${g.flags.met_viktor ? 'Viktor mentioned you. He mentions very few people, so I wrote it down — figuratively.' : 'Viktor will want to see you. Everybody\'s first conversation is with Viktor. Their second is with me.'} I sell, I buy, I lend. I don't haggle. Haggling is just lying in both directions.`,
         do: (g) => { g.flags.met_clerk = true; },
-        options: [{ text: 'You lend money?', next: 'loan' }, { text: 'What does the Table sell?', do: (g) => U(g).eco.openMarket('table'), next: null }, bye('Good to know.')],
+        options: [{ text: 'You lend money?', next: 'loan' }, { text: 'What does the Syndicate sell?', do: (g) => U(g).eco.openMarket('table'), next: null }, bye('Good to know.')],
       },
       idle: {
         text: (g) => {
           const d = U(g).s.debt;
-          if (d && d.strikes > 0) return `$${d.owed}. You're late. Being late is a choice, and the Table notices choices.`;
+          if (d && d.strikes > 0) return `$${d.owed}. You're late. Being late is a choice, and the Syndicate notices choices.`;
           if (d) return `$${d.owed}, due ${U(g).eco.dueText()}. I mention it only because I mention it to everybody.`;
-          if (U(g).s.joined === 'table') return g.pick(['Good afternoon. Pockets clean?', 'The Pier children took a run at Brick yesterday. Brick took a run back. Inventory\'s unaffected.', 'Viktor says you\'re reliable. I\'m inclined to agree, pending data.']);
+          if (U(g).s.joined === 'table') return g.pick(['Good afternoon. Pockets clean?', 'The dock children took a run at Brick yesterday. Brick took a run back. Inventory\'s unaffected.', 'Viktor says you\'re reliable. I\'m inclined to agree, pending data.']);
           return g.pick([`Cigarettes are $${U(g).eco.cigPrice()} today. Tomorrow, who knows. That's not greed. That's weather.`, 'Buying, selling, or borrowing? I can tell which by how people stand.', 'I filled prescriptions for twelve years. Half of them were real. That\'s a better ratio than the warden\'s.']);
         },
         options: [
@@ -185,7 +185,7 @@ export const FX_DIALOGUE: Record<string, DTree> = {
           { text: 'I need a loan.', if: (g) => !U(g).s.debt && !g.flags.sol_debt && st(g, 'table') >= -10, next: 'loan' },
           { text: (g) => `Pay what I owe ($${U(g).s.debt?.owed}).`, if: (g) => !!U(g).s.debt, next: 'repay' },
           ...jobOpts('table'),
-          ...joinOpts('table', 'I\'d like a seat at the Table.'),
+          ...joinOpts('table', 'I\'d like a place in the Syndicate.'),
           { text: 'Does Viktor know what the warden ships at night?', if: (g) => g.flags.ch >= 3 && !g.flags.clerk_ferry, next: 'ferry' },
           bye(),
         ],
@@ -208,14 +208,14 @@ export const FX_DIALOGUE: Record<string, DTree> = {
         ],
       },
       paid: { text: 'And that\'s a zero. I do enjoy a zero.', mood: 'happy', options: [bye()] },
-      notyet: { text: (g) => (U(g).s.initFail.table || 0) > g.day ? 'You lost my parcel. People who lose my parcels wait a while before they get another one.' : 'A seat at the Table is earned by being boring and reliable for long enough that we forget you\'re new. Run errands. Pay on time. Then ask.', options: [bye()] },
+      notyet: { text: (g) => (U(g).s.initFail.table || 0) > g.day ? 'You lost my parcel. People who lose my parcels wait a while before they get another one.' : 'A place in the Syndicate is earned by being boring and reliable for long enough that we forget you\'re new. Run errands. Pay on time. Then ask.', options: [bye()] },
       join: {
-        text: 'Here. Don\'t open it. Keep it two nights — in your desk, in your pocket, I don\'t care. Shakedowns, frisks, curious cellmates: your problem. Bring it back intact and you\'re at the Table. Lose it, and you\'re a man who lost something of Viktor\'s.',
+        text: 'Here. Don\'t open it. Keep it two nights — in your desk, in your pocket, I don\'t care. Shakedowns, frisks, curious cellmates: your problem. Bring it back intact and you\'re in the Syndicate. Lose it, and you\'re a man who lost something of Viktor\'s.',
         options: [{ text: 'Two nights. Fine.', do: (g) => U(g).startInit('table'), next: null }, bye('Let me think about it.')],
       },
       init_wait: { text: 'Two nights. The parcel won\'t hatch if you stare at it.', options: [bye()] },
-      init_done: { text: '...Tape\'s crooked the same way I left it. Good. It was soap, by the way. Wrapped around a bolt. The weight is the point. Viktor will want to shake your hand. Red thread — on the sleeve, not the wrist. The Pier children do wrists.', mood: 'happy', do: (g) => U(g).join('table'), options: [bye('Thanks, Clerk.')] },
-      leave: { text: 'You can leave the Table. The Table doesn\'t leave you — your debts, your favours, your name in my head. All still there. But fine.', options: [{ text: 'Pull the red thread.', do: (g) => { U(g).leave('table', 'The Clerk crosses something out.'); U(g).adjust('table', -20, 'you walked away from the Table'); }, next: null }, bye('Forget it.')] },
+      init_done: { text: '...Tape\'s crooked the same way I left it. Good. It was soap, by the way. Wrapped around a bolt. The weight is the point. Viktor will want to shake your hand. Red thread — on the sleeve, not the wrist. The dock children do wrists.', mood: 'happy', do: (g) => U(g).join('table'), options: [bye('Thanks, Clerk.')] },
+      leave: { text: 'You can leave the Syndicate. The Syndicate doesn\'t leave you — your debts, your favours, your name in my head. All still there. But fine.', options: [{ text: 'Pull the red thread.', do: (g) => { U(g).leave('table', 'The Clerk crosses something out.'); U(g).adjust('table', -20, 'you walked away from the Syndicate'); }, next: null }, bye('Forget it.')] },
       ferry: { text: 'Viktor knows. I know. The warden pays in a currency we can\'t spend in here, so we don\'t compete. That\'s the whole of it. ...You want my professional opinion? The man keeps two sets of books. Everybody who steals keeps two sets of books. The real one is always somewhere sentimental.', do: (g) => { g.flags.clerk_ferry = true; }, options: [bye()] },
       ...jobNodes('table', { give: 'One small thing.', wait: 'Still outstanding:', paid: 'Logged. You\'re accumulating a reputation for reliability. It accrues interest too.', none: 'Nothing today. Reliability includes not asking twice.' }),
     },
@@ -278,7 +278,7 @@ export const FX_DIALOGUE: Record<string, DTree> = {
     start: (g) => (U(g).s.job?.kind === 'deliver' ? 'deliver' : U(g).s.job?.progress ? 'collect_ko' : 'collect'),
     nodes: {
       deliver: {
-        text: (g) => `${FACTIONS[U(g).s.job!.fid].short === 'the Long Count' ? 'From Sol? Bless him.' : 'Oh good. I was starting to think you smoked them.'}`,
+        text: (g) => `${FACTIONS[U(g).s.job!.fid].short === 'the Old Heads' ? 'From Sol? Bless him.' : 'Oh good. I was starting to think you smoked them.'}`,
         options: [
           { text: 'Two packs. Here.', if: (g) => g.count('cigs') >= 2, do: (g) => { g.take('cigs'); g.take('cigs'); U(g).s.job!.done = true; g.notify('Delivered. Go back and get paid.', 'good'); }, next: 'thanks' },
           { text: '(Keep them. Say nothing.)', next: null, do: (g) => { const j = U(g).s.job!; U(g).adjust(j.fid, -15, 'you kept the packs'); U(g).s.job = null; } },

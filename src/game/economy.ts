@@ -9,7 +9,7 @@ export interface MarketDef { fid: FID; title: string; keeper: string; items: { i
 export const MARKETS: Partial<Record<FID, MarketDef>> = {
   table: { fid: 'table', title: 'The Back Table', keeper: 'Clerk', fence: 0.55, note: 'Viktor\'s stock. Fair, steady, and he remembers who pays.',
     items: [{ id: 'cigs', base: 14 }, { id: 'chocolate', base: 8 }, { id: 'coffee', base: 6 }, { id: 'cards', base: 7 }, { id: 'magazine', base: 14 }, { id: 'hooch', base: 20 }, { id: 'meds', base: 24 }, { id: 'tape', base: 15 }, { id: 'wire', base: 11 }, { id: 'file', base: 34, need: 10 }, { id: 'lockpick', base: 55, need: 25 }] },
-  pier: { fid: 'pier', title: 'The Pier', keeper: 'Gaff', fence: 0.75, note: 'Stolen, fenced, or brewed in a toilet tank. Pier Nine pays better for hot goods than anyone.',
+  pier: { fid: 'pier', title: 'The Docks', keeper: 'Gaff', fence: 0.75, note: 'Stolen, fenced, or brewed in a toilet tank. The Dock Boys pay better for hot goods than anyone.',
     items: [{ id: 'hooch', base: 16 }, { id: 'meds', base: 22 }, { id: 'scrap', base: 10 }, { id: 'wire', base: 9 }, { id: 'magazine', base: 12 }, { id: 'pliers', base: 36, need: 5 }, { id: 'file', base: 30, need: 5 }, { id: 'lockpick', base: 48, need: 20 }] },
 };
 
@@ -84,8 +84,8 @@ export class Economy {
     d.strikes++;
     d.owed = Math.ceil(d.owed * 1.25);
     d.due = g.day + 1;
-    if (d.strikes === 1) g.notify(`You missed the Clerk's deadline. It's $${d.owed} now, due tomorrow. Table men have started looking at you.`, 'bad');
-    else { g.notify(`Second strike. $${d.owed}. The Table has stopped asking.`, 'bad'); this.uw.s.hit = { fid: 'table', why: 'debt' }; }
+    if (d.strikes === 1) g.notify(`You missed the Clerk's deadline. It's $${d.owed} now, due tomorrow. Syndicate men have started looking at you.`, 'bad');
+    else { g.notify(`Second strike. $${d.owed}. The Syndicate has stopped asking.`, 'bad'); this.uw.s.hit = { fid: 'table', why: 'debt' }; }
     this.uw.adjust('table', -6, '', true);
     this.uw.log(`Missed a payment. Debt now $${d.owed}.`);
   }
@@ -137,7 +137,7 @@ export class Economy {
     g.mood(won ? 3 : -2);
     this.current = next;
     if (this.deck.length < 8) this.shuffle();
-    if (gs.net > 60 && !g.flags[`greedy_${g.day}`]) { g.flags[`greedy_${g.day}`] = true; this.uw.adjust('table', -3, 'you\'re taking too much off the Table'); }
+    if (gs.net > 60 && !g.flags[`greedy_${g.day}`]) { g.flags[`greedy_${g.day}`] = true; this.uw.adjust('table', -3, 'you\'re taking too much off the Syndicate'); }
     if (gs.net < -40 && !g.flags[`donor_${g.day}`]) { g.flags[`donor_${g.day}`] = true; this.uw.adjust('table', 2, '', true); }
     return { won, prev, next, delta };
   }

@@ -15,10 +15,10 @@ export interface FactionDef {
 
 export const FACTIONS: Record<FID, FactionDef> = {
   table: {
-    id: 'table', name: 'The Sorel Table', short: 'the Table', accent: '#b8322a', leader: 'viktor', leaderName: 'Viktor Sorel',
+    id: 'table', name: 'The Northside Syndicate', short: 'the Syndicate', accent: '#b8322a', leader: 'viktor', leaderName: 'Viktor Sorel',
     creed: '"Order is cheaper than war."',
     blurb: 'Viktor\'s crew. Older, patient, profitable. They run the cigarette supply, the card table and most of the debts in Greywater. Business goes through Felix "Clerk" Rennick — Viktor doesn\'t handle small money.',
-    offers: ['A line of credit with the Clerk (loans, with interest)', 'Fair prices on the Back Table market (members −20%)', 'Steady errands that pay in cash', 'Nobody touches a man who sits at the Table'],
+    offers: ['A line of credit with the Clerk (loans, with interest)', 'Fair prices on the Syndicate market (members −20%)', 'Steady errands that pay in cash', 'Nobody touches a man who runs with the Syndicate'],
     initiation: 'Hold a parcel for the Clerk for two nights without losing it to a frisk or a shakedown. Then bring it back.',
     joinNeed: 25,
     turfName: { yard: 'the weight benches', free: 'the card table in the Canteen', canteen: 'the north-west table' },
@@ -29,19 +29,19 @@ export const FACTIONS: Record<FID, FactionDef> = {
     },
     rivals: ['pier'],
     barks: {
-      ambient: ['Rent\'s due Friday. It\'s always Friday.', 'Viktor doesn\'t like noise. So we\'re quiet.', 'You want something, ask the Clerk. Not me.', 'Order is cheaper than war. He\'s usually right.', 'Pier kids think this is a playground.', 'Everything\'s for sale. Nothing\'s free.'],
-      friendly: ['Viktor mentioned you. The good way.', 'Table\'s open if you want a game tonight.', 'You\'re alright. Pay on time, that\'s all anybody wants.'],
+      ambient: ['Rent\'s due Friday. It\'s always Friday.', 'Viktor doesn\'t like noise. So we\'re quiet.', 'You want something, ask the Clerk. Not me.', 'Order is cheaper than war. He\'s usually right.', 'Dock kids think this is a playground.', 'Everything\'s for sale. Nothing\'s free.'],
+      friendly: ['Viktor mentioned you. The good way.', 'Card table\'s open if you want a game tonight.', 'You\'re alright. Pay on time, that\'s all anybody wants.'],
       cold: ['Keep walking.', 'You\'re standing in our sun.', 'We\'re not open. Not for you.'],
       hostile: ['Your account\'s overdrawn, friend.', 'Brick knows your cell number.', 'You owe. Everybody knows you owe.'],
-      member: ['Clerk\'s been asking after you.', 'Good to have you at the Table.', 'Pockets clean, head down. That\'s the job.'],
+      member: ['Clerk\'s been asking after you.', 'Good to have you in the Syndicate.', 'Pockets clean, head down. That\'s the job.'],
     },
   },
   pier: {
-    id: 'pier', name: 'Pier Nine', short: 'Pier Nine', accent: '#e8812c', leader: 'gaff', leaderName: 'Cole "Gaff" Mattingly',
+    id: 'pier', name: 'The Dock Boys', short: 'the Dock Boys', accent: '#e8812c', leader: 'gaff', leaderName: 'Cole "Gaff" Mattingly',
     creed: '"Nobody gave us anything."',
     blurb: 'Harbour kids from the Ninth Street docks, wearing strips cut from a dock worker\'s safety vest. Young, loud, fast with their hands, and tired of paying Viktor\'s prices. They tax new fish, fence stolen goods and want the yard by summer.',
-    offers: ['A crew that answers a hit with a hit', 'The Pier market: stolen tools and hooch, no questions', 'Rival Table men won\'t hassle you alone', 'Work that pays in cartons — if you\'ll get your hands dirty'],
-    initiation: 'Put a Table man on the ground in the yard, where people can see it.',
+    offers: ['A crew that answers a hit with a hit', 'The dock market: stolen tools and hooch, no questions', 'Rival Syndicate men won\'t hassle you alone', 'Work that pays in cartons — if you\'ll get your hands dirty'],
+    initiation: 'Put a Syndicate man on the ground in the yard, where people can see it.',
     joinNeed: 20,
     turfName: { yard: 'the basketball court', free: 'the east end of the block', canteen: 'the south-east table' },
     turf: {
@@ -52,14 +52,14 @@ export const FACTIONS: Record<FID, FactionDef> = {
     rivals: ['table'],
     barks: {
       ambient: ['The landlord\'s getting old.', 'Nobody gave us anything.', 'Smell that? Low tide. Smells like home.', 'Gaff says the yard\'s ours by summer.', 'Fish are biting today.', 'Viktor charges what he wants because nobody says no.'],
-      friendly: ['You\'re alright, for a fish.', 'Pier\'s watching your back. Don\'t make us regret it.', 'Gaff likes you. That\'s rare. Enjoy it.'],
+      friendly: ['You\'re alright, for a fish.', 'The Docks got your back. Don\'t make us regret it.', 'Gaff likes you. That\'s rare. Enjoy it.'],
       cold: ['What are you looking at?', 'This end of the yard\'s spoken for.', 'Tax day\'s coming, fish.'],
       hostile: ['You\'re gonna get wet.', 'Gaff knows your name now. Congratulations.', 'Walk faster.'],
-      member: ['Gaff wants to see you.', 'Orange suits you.', 'Pier Nine. Say it like you mean it.'],
+      member: ['Gaff wants to see you.', 'Orange suits you.', 'Dock Boys. Say it like you mean it.'],
     },
   },
   count: {
-    id: 'count', name: 'The Long Count', short: 'the Long Count', accent: '#5f9e4f', leader: 'sol', leaderName: 'Solomon "Brother Sol" Fairley',
+    id: 'count', name: 'The Old Heads', short: 'the Old Heads', accent: '#5f9e4f', leader: 'sol', leaderName: 'Solomon "Brother Sol" Fairley',
     creed: '"Every day is a day. Count them right."',
     blurb: 'Lifers and long-timers who keep the yard garden and the peace. Green garden twine on the wrist. They don\'t sell anything and they don\'t start anything, but they finish things, and both other crews know it.',
     offers: ['Protection: the old men step in when someone comes for you', 'Brother Sol can mediate a debt or a grudge', 'Quiet: hassle drops off, mornings feel lighter', 'Nothing to sell — but they hear everything'],
@@ -105,7 +105,7 @@ export const SADIST_REPLIES = ['...Yes, sir.', 'Nothing funny, sir.', '(stares a
 
 // ───────────────────────── rumours from ordinary inmates ─────────────────────────
 export const LORE_RUMOURS = [
-  'Table and Pier Nine have been circling each other since Gaff got here. Somebody bleeds by summer.',
+  'The Syndicate and the Dock Boys have been circling each other since Gaff got here. Somebody bleeds by summer.',
   'Clerk lends money. Twenty percent a week. Don\'t miss Friday.',
   'The old men in the garden? Leave them be. Last guy who stepped on Sol\'s tomatoes ate through a straw for a month.',
   'Gaff\'s boys tax the new fish. Two packs a week. Some pay. Some don\'t, once.',
@@ -152,7 +152,7 @@ export const MEMBER_TALK: Record<FID, { warm: string[]; neutral: string[]; cold:
     cold: ['We\'ve got nothing to talk about.', 'Your name came up. Not in a good way.', 'Walk on before Brick notices you.'],
   },
   pier: {
-    warm: ['Pier\'s got you. Anybody leans on you, you say "Nine."', 'Gaff\'s got plans. Big ones. Stick around.', 'You see that landlord on the weights? Not for long.'],
+    warm: ['Dock Boys got you. Anybody leans on you, you say "Ninth Street."', 'Gaff\'s got plans. Big ones. Stick around.', 'You see that landlord on the weights? Not for long.'],
     neutral: ['You want in, you talk to Gaff. Court\'s ours at yard time.', 'Everybody pays somebody in here. Might as well be us.', 'We fence anything. Tools, pills, your grandma\'s teeth.'],
     cold: ['Beat it, fish.', 'You\'re in the wrong end of the yard.', 'Something you want? No? Then go.'],
   },

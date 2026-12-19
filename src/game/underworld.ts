@@ -193,7 +193,7 @@ export class Underworld {
       const f = this.fidOf(by);
       if (f && this.s.debt?.fid === f && this.s.debt.strikes >= 2) { this.s.debt.owed = Math.ceil(this.s.debt.owed / 2); this.s.debt.strikes = 1; this.s.debt.due = g.day + 2; g.notify(`"Consider that the interest." Your debt to the Clerk is now $${this.s.debt.owed}.`, 'bad'); this.log('Got beaten over the Clerk\'s money.'); }
       if (this.approach?.pid === by.id) this.approach = null;
-      if (f === 'pier' && this.eco.packs() + g.money > 0) { const took = this.eco.packs() >= 2 ? (this.eco.takePacks(2), '2 packs') : (g.money = Math.max(0, g.money - 10), '$10'); g.notify(`While you were out, Pier Nine took their tax anyway: ${took}.`, 'bad'); }
+      if (f === 'pier' && this.eco.packs() + g.money > 0) { const took = this.eco.packs() >= 2 ? (this.eco.takePacks(2), '2 packs') : (g.money = Math.max(0, g.money - 10), '$10'); g.notify(`While you were out, the Dock Boys took their tax anyway: ${took}.`, 'bad'); }
       if (this.s.hit) { this.s.hit = null; }
       return;
     }
@@ -208,7 +208,7 @@ export class Underworld {
         this.adjust(f, this.s.joined === f ? -15 : -8, `you put ${this.nameOf(p)} on the ground`);
         for (const r of FACTIONS[f].rivals) this.adjust(r, 4, '', true);
       }
-      if (this.approach?.pid === p.id) { this.approach = null; this.s.hassle[f] = g.day + 4; g.notify('Word gets around: you don\'t pay, you hit back. Pier Nine will leave you be for a while.'); }
+      if (this.approach?.pid === p.id) { this.approach = null; this.s.hassle[f] = g.day + 4; g.notify('Word gets around: you don\'t pay, you hit back. The Dock Boys will leave you be for a while.'); }
       if (p.key === 'brick') this.adjust('table', 5, 'Viktor respects a result', true);
     }
   }
@@ -230,7 +230,7 @@ export class Underworld {
       const pr = g.period.id;
       if (o.x === 45 && o.y === 12) {
         if (pr === 'free' || (pr === 'meal' && this.tod() >= 1080)) return { label: 'Sit in on the card game (Over/Under)', fn: () => this.eco.openGamble() };
-        return { label: 'Card table', fn: () => g.notify('The Table\'s card game runs after dinner — 18:00 to 21:30.') };
+        return { label: 'Card table', fn: () => g.notify('The Syndicate\'s card game runs after dinner — 18:00 to 21:30.') };
       }
     }
     return null;
@@ -271,7 +271,7 @@ export class Underworld {
       const ally = this.memberList(j).find((m) => m !== h && this.available(m) && dist(m.x, m.y, pl.x, pl.y) < 300);
       if (!ally) continue;
       h.hostile = false; h.bark = g.pick(['Fine. Another time.', 'Yeah, yeah.', 'This isn\'t over.']); h.barkT = 3;
-      ally.bark = j === 'count' ? 'Not here. Not today. Walk on.' : j === 'pier' ? 'He\'s Pier. You want all of us?' : 'He sits at the Table. Think hard.'; ally.barkT = 3.5;
+      ally.bark = j === 'count' ? 'Not here. Not today. Walk on.' : j === 'pier' ? 'He\'s a Dock Boy. You want all of us?' : 'He runs with the Syndicate. Think hard.'; ally.barkT = 3.5;
       ally.dir = Math.atan2(h.y - ally.y, h.x - ally.x);
       if (h.key === 'brick') this.s.brickCalmDay = g.day;
       const hf = this.fidOf(h); if (hf) this.adjust(hf, -2, '', true);
@@ -369,7 +369,7 @@ export class Underworld {
     const g = this.g;
     this.s.hassle.pier = g.day + 6; this.approach = null;
     this.adjust('pier', 3, 'you paid the tax');
-    this.log('Paid Pier Nine\'s tax.');
+    this.log('Paid the Dock Boys\' tax.');
   }
 
   // ───────────────────────── brawls ─────────────────────────
@@ -483,7 +483,7 @@ export class Underworld {
         const clean = g.dayLog.morning && g.dayLog.evening && g.dayLog.clean && this.s.foughtDay !== g.day - 1 && this.s.foughtDay !== g.day;
         ini.clean = clean ? ini.clean + 1 : 0;
         if (ini.clean >= 3) { ini.ready = true; g.notify('Three clean days. Brother Sol will want to see you.', 'good'); }
-        else g.notify(clean ? `Long Count: ${ini.clean}/3 clean days.` : 'Long Count: the count starts over. Clean days only.', clean ? 'good' : 'warn');
+        else g.notify(clean ? `Old Heads: ${ini.clean}/3 clean days.` : 'Old Heads: the count starts over. Clean days only.', clean ? 'good' : 'warn');
       }
       if (ini.fid === 'table') {
         if (!g.has('parcel') && !g.stash.includes('parcel')) this.failInit('The parcel is gone. The Clerk will have heard by breakfast.');
@@ -538,7 +538,7 @@ export class Underworld {
     const g = this.g;
     this.s.init = { fid: f, day: g.day, clean: 0 };
     if (f === 'table') { g.give('parcel'); g.notify('Initiation: hold the Clerk\'s parcel for two nights. Desk or pockets — just don\'t lose it.', 'warn'); }
-    if (f === 'pier') g.notify('Initiation: put a Table man on the ground in the yard, where people can see.', 'warn');
+    if (f === 'pier') g.notify('Initiation: put a Syndicate man on the ground in the yard, where people can see.', 'warn');
     if (f === 'count') g.notify('Initiation: three clean days. Both roll calls, no infractions, no fights.', 'warn');
     this.log(`Started the ${FACTIONS[f].name} initiation.`);
   }
@@ -557,7 +557,7 @@ export class Underworld {
     for (const o of FIDS) if (o !== f && !FACTIONS[f].rivals.includes(o)) this.adjust(o, -3, '', true);
     g.player.ap = { ...g.player.ap, accent: FACTIONS[f].accent };
     if (f === 'table' && g.flags.viktor_deal === 'refused' && !g.flags.brick_settled) { g.flags.brick_settled = true; g.calm('brick'); }
-    g.notify(`You're ${f === 'pier' ? 'Pier Nine' : f === 'table' ? 'at the Table' : 'counted with the Long Count'} now. ${f === 'pier' ? 'Orange strip on your sleeve.' : f === 'table' ? 'Red thread on your sleeve.' : 'Green twine on your wrist.'}`, 'good');
+    g.notify(`You're ${f === 'pier' ? 'a Dock Boy' : f === 'table' ? 'in the Syndicate' : 'counted with the Old Heads'} now. ${f === 'pier' ? 'Orange strip on your sleeve.' : f === 'table' ? 'Red thread on your sleeve.' : 'Green twine on your wrist.'}`, 'good');
     g.mood(8);
     this.log(`Joined ${FACTIONS[f].name}.`);
   }
@@ -582,7 +582,7 @@ export class Underworld {
     if (kind === 'deliver') target = g.pick(pool((p) => this.fidOf(p) === f));
     if (kind === 'collect') target = g.pick(pool((p) => this.fidOf(p) !== f));
     const nm = target ? `${this.nameOf(target)} (Cell ${target.cell})` : '';
-    const rival = f === 'pier' ? 'the Table' : 'Pier Nine';
+    const rival = f === 'pier' ? 'the Syndicate' : 'the Dock Boys';
     const text = {
       deliver: `Take two packs to ${nm}. Don't smoke them.`,
       collect: `${nm} owes two packs. Collect. Talk, lean, or worse.`,
@@ -626,13 +626,13 @@ export class Underworld {
     }
     if (g.rng.chance(0.35)) {
       const kinds: Intel[] = [
-        { id: `stash_table_${g.day}`, fid: 'table', kind: 'stash', text: 'The Table keeps its cigarette stock behind a loose dryer panel in the Laundry.', day: g.day },
-        { id: `pills_pier_${g.day}`, fid: 'pier', kind: 'pills', text: 'Pier Nine is moving painkillers out of the Infirmary in a hollowed-out bible.', day: g.day },
+        { id: `stash_table_${g.day}`, fid: 'table', kind: 'stash', text: 'The Syndicate keeps its cigarette stock behind a loose dryer panel in the Laundry.', day: g.day },
+        { id: `pills_pier_${g.day}`, fid: 'pier', kind: 'pills', text: 'The Dock Boys are moving painkillers out of the Infirmary in a hollowed-out bible.', day: g.day },
       ];
       const k = kinds.find((x) => x.fid !== f) || kinds[0];
       if (f === this.s.joined || this.s.stand[f] >= 25) { const own = kinds.find((x) => x.fid === f); if (own) { this.addIntel(own); return f === 'table' ? 'Since you\'re family: the stock\'s behind the loose panel on the third dryer. Keep that between us.' : 'Between us — the pills come out of the Infirmary inside a hollow bible. Pretty, right?'; } }
       this.addIntel(k);
-      return k.fid === 'table' ? 'You didn\'t hear it from me, but Viktor\'s smokes live in the Laundry. Behind a dryer.' : 'Pier kids got a pill thing going. Infirmary. Bible with no pages in it.';
+      return k.fid === 'table' ? 'You didn\'t hear it from me, but Viktor\'s smokes live in the Laundry. Behind a dryer.' : 'Dock kids got a pill thing going. Infirmary. Bible with no pages in it.';
     }
     return null;
   }

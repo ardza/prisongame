@@ -103,7 +103,7 @@ export class Events {
         if (!f) return;
         s.fish++;
         this.landFish(f, false);
-        g.notify(`New fish off the morning ferry: ${f.name}, GW-${f.ap.number}. Twenty-two years old and already shaking. Pier Nine is watching him.`, 'info');
+        g.notify(`New fish off the morning ferry: ${f.name}, GW-${f.ap.number}. Twenty-two years old and already shaking. The Dock Boys are watching him.`, 'info');
         this.uw.log(`${f.name} arrived on the ferry.`);
         return;
       }
@@ -123,7 +123,7 @@ export class Events {
   update(dt: number) {
     const g = this.g;
     if (this.pending.length && !g.inMenu && g.busyT <= 0 && !g.player.sleeping) this.pending.shift()!();
-    // Pier Nine sizes up the new fish
+    // The Dock Boys size up the new fish
     this.fishBarkT -= dt;
     if (this.fishBarkT <= 0) {
       this.fishBarkT = 7;

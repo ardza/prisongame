@@ -98,7 +98,7 @@ function updateChips(hud: any, st: FxState, g: Game) {
   const chips: string[] = [];
   const chip = (c: string, h: string, sub = '') => chips.push(`<div class="fx-chip" style="--c:${c}">${h}${sub ? `<small>${sub}</small>` : ''}</div>`);
   if (s.joined) chip(FACTIONS[s.joined].accent, `${FACTIONS[s.joined].name} · member`, s.hit ? 'Somebody has a grudge. Stay near your crew.' : '');
-  else if (s.init) chip(FACTIONS[s.init.fid].accent, `Initiation · ${FACTIONS[s.init.fid].name}`, s.init.ready ? `Done — see ${FACTIONS[s.init.fid].leader === 'viktor' ? 'the Clerk' : FACTIONS[s.init.fid].leaderName.split('"')[1] || 'their leader'}.` : s.init.fid === 'count' ? `${s.init.clean}/3 clean days` : s.init.fid === 'table' ? `Hold the parcel until Day ${s.init.day + 2}` : 'Drop a Table man in the yard');
+  else if (s.init) chip(FACTIONS[s.init.fid].accent, `Initiation · ${FACTIONS[s.init.fid].name}`, s.init.ready ? `Done — see ${FACTIONS[s.init.fid].leader === 'viktor' ? 'the Clerk' : FACTIONS[s.init.fid].leaderName.split('"')[1] || 'their leader'}.` : s.init.fid === 'count' ? `${s.init.clean}/3 clean days` : s.init.fid === 'table' ? `Hold the parcel until Day ${s.init.day + 2}` : 'Drop a Syndicate man in the yard');
   if (s.job) chip(FACTIONS[s.job.fid].accent, `Errand · ${FACTIONS[s.job.fid].short}${s.job.done ? ' · done' : ''}`, s.job.done ? 'Go back and get paid.' : s.job.kind === 'lookout' ? `${s.job.text} (${Math.floor(s.job.progress)}/30 min)` : s.job.text);
   if (s.debt) chip('#d4503f', `Owe the Clerk $${s.debt.owed}`, s.debt.strikes ? `${s.debt.strikes} missed · due ${u.eco.dueText()}` : `due ${u.eco.dueText()}`);
   if (s.snitch > 0) chip('#d4503f', 'Labelled a snitch', 'Inmates talk about you. Some want you hurt.');
@@ -155,9 +155,9 @@ export function renderFactionsTab(g: Game, c: HTMLElement) {
   const biz: string[] = [];
   if (s.job) biz.push(`<b>Errand for ${FACTIONS[s.job.fid].name}:</b> ${s.job.text}${s.job.done ? ' <span style="color:var(--green)">— done, go get paid</span>' : ''}`);
   if (s.debt) biz.push(`<b>Debt:</b> $${s.debt.owed} to the Clerk, due ${u.eco.dueText()}${s.debt.strikes ? ` — <span style="color:var(--red)">${s.debt.strikes} missed payment${s.debt.strikes > 1 ? 's' : ''}</span>` : ''}. Late payments grow 25% a day; the second strike sends someone large.`);
-  if (s.snitch) biz.push(`<b style="color:var(--red)">Snitch label.</b> ${s.snitch} time${s.snitch > 1 ? 's' : ''} somebody worked out you talked. The Long Count won't take you. Everyone else watches their mouth.`);
+  if (s.snitch) biz.push(`<b style="color:var(--red)">Snitch label.</b> ${s.snitch} time${s.snitch > 1 ? 's' : ''} somebody worked out you talked. The Old Heads won't take you. Everyone else watches their mouth.`);
   biz.push(`<b>Cigarettes:</b> ${u.eco.packs()} pack${u.eco.packs() === 1 ? '' : 's'} on you. Today a pack is worth <b>$${u.eco.cigPrice()}</b> — gangs and some guards take them instead of cash.`);
-  biz.push(`<b>Card game:</b> Over/Under at the Table's card table (Canteen, north-west) after dinner. Honest odds, the house keeps 10%.`);
+  biz.push(`<b>Card game:</b> Over/Under at the Syndicate's card table (Canteen, north-west) after dinner. Honest odds, the house keeps 10%.`);
   c.appendChild(el('div', 'desc', biz.join('<br>')));
   if (s.intel.length) {
     c.appendChild(el('h3', '', 'Things you\'ve heard'));
@@ -227,7 +227,7 @@ export function openMarket(g: Game, f: FID) {
         row.appendChild(b); c.appendChild(row);
       });
       if (!any) c.appendChild(el('div', 'desc', 'Nothing in your pockets they\'d want.'));
-      c.appendChild(el('div', 'desc', `<i>${f === 'pier' ? 'Pier Nine pays well for hot goods — tools, wire, pills.' : 'The Table buys cigarettes back at a fair rate and contraband at a cautious one.'}</i>`));
+      c.appendChild(el('div', 'desc', `<i>${f === 'pier' ? 'The Dock Boys pay well for hot goods — tools, wire, pills.' : 'The Syndicate buys cigarettes back at a fair rate and contraband at a cautious one.'}</i>`));
     }
     p.appendChild(c);
   };
@@ -273,7 +273,7 @@ export function openGamble(g: Game) {
     const can = usePacks ? eco.packs() >= stake : g.money >= stake;
     const pay = (pr: number) => eco.payout(pr, stake);
     const unit = (n: number) => (usePacks ? `${n} pack${n === 1 ? '' : 's'}` : `$${n}`);
-    p.innerHTML = `<button class="close-x">✕</button><h2>Over / Under</h2><div class="cr-sub">The Table's card game · ${dname} deals · hands tonight ${gs.hands}/10 · net ${gs.net >= 0 ? '+' : ''}$${Math.round(gs.net)}</div>`;
+    p.innerHTML = `<button class="close-x">✕</button><h2>Over / Under</h2><div class="cr-sub">The Syndicate's card game · ${dname} deals · hands tonight ${gs.hands}/10 · net ${gs.net >= 0 ? '+' : ''}$${Math.round(gs.net)}</div>`;
     p.querySelector('.close-x')!.addEventListener('click', () => hud.closeModal());
     const felt = el('div', 'fx-felt', shown ? `${cardHtml(shown.prev)}<div style="font-family:var(--head);letter-spacing:.2em;color:#cfe3d2">→</div>${cardHtml(shown.next)}` : `${cardHtml(eco.current)}${cardHtml(0, true)}`);
     p.appendChild(felt);

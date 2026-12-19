@@ -65,8 +65,8 @@ const TALK: Record<string, string[][]> = {
   kitchen: [['More salt.', 'There is no more salt.'], ['What\'s for dinner?', 'Same as lunch. Later.'], ['Hot pan!'], ['Stir it, don\'t stare at it.'], ['Behind!']],
   workshop: [['Hand me the eight.', 'Eight\'s gone. Use the nine.'], ['Count the tools.', 'Rourke counts \'em twice.'], ['Measure twice.'], ['Mind your fingers.'], ['That\'s crooked.', 'That\'s character.']],
   loiter: [['Full?', 'Never.'], ['Back to it.'], ['That sat like a stone.'], ['Same again tonight.', 'Don\'t.']],
-  table: [['Viktor wants the books by Friday.', 'Clerk has the books.', 'Clerk is the books.'], ['Pier boys are loud today.', 'Children are always loud.'], ['Polite. Always polite.'], ['Nobody owes Viktor long.']],
-  pier: [['Landlord\'s lifting again.', 'Let him. Old men need hobbies.'], ['Gaff says we own the court.', 'Gaff says a lot.'], ['Pier Nine, baby.'], ['Tide\'s ours.']],
+  table: [['Viktor wants the books by Friday.', 'Clerk has the books.', 'Clerk is the books.'], ['Dock boys are loud today.', 'Children are always loud.'], ['Polite. Always polite.'], ['Nobody owes Viktor long.']],
+  pier: [['Landlord\'s lifting again.', 'Let him. Old men need hobbies.'], ['Gaff says we own the court.', 'Gaff says a lot.'], ['Dock Boys, baby.'], ['Tide\'s ours.']],
   count: [['What day you on?', 'Two thousand and twelve.', 'Keep counting.'], ['Brother Sol says patience.', 'Sol\'s got thirty years of it.'], ['One day. Then the next one.']],
   guard: [['Coffee machine\'s down again.', 'Warden\'s got a machine. Works fine.'], ['You on doubles?', 'Always on doubles.'], ['Rourke wants the count early.', 'Rourke wants everything early.'], ['That new fish is trouble.', 'They\'re all trouble. Some hide it.'], ['Ferry\'s late.', 'Fog.'], ['Quiet today.', 'Don\'t jinx it.'], ['Four more hours.', 'Four more years.']],
 };
