@@ -11,6 +11,7 @@ import { arrivalScene } from './game/scenes';
 import { initPad, padConfirm, padSettingsRows, padSwallow } from './ui/padnav';
 import { pt } from './ui/glyphs';
 import { setProfanityFilter, clean } from './core/profanity';
+import { playStudioIntro, shouldPlayStudioIntro, introSettingRow } from './ui/intro';
 
 const ui = document.getElementById('ui')!;
 const bgCanvas = document.getElementById('bg') as HTMLCanvasElement;
@@ -66,6 +67,7 @@ function settingsPanel(back: () => void) {
     <div class="settings-row"><span>Delete all saved games</span><button class="btn" id="del">Delete</button></div>
     <div style="text-align:right;margin-top:20px"><button class="btn primary" id="done">Done</button></div>`;
   wrap.appendChild(p); ui.appendChild(wrap);
+  p.querySelector('#del')!.parentElement!.before(introSettingRow(settings, saveSettings));
   p.querySelector('#done')!.parentElement!.before(padSettingsRows(saveSettings));
   (p.querySelector('#zoom') as HTMLInputElement).oninput = (e) => { settings.zoom = parseFloat((e.target as HTMLInputElement).value); saveSettings(); if (running) running.renderer.cam.zoom = settings.zoom; };
   const prof = p.querySelector('#prof') as HTMLButtonElement;
@@ -182,5 +184,5 @@ function startGame(profile: Profile, save?: any) {
   (window as any).__game = game; (window as any).__renderer = renderer; // test hooks (Playwright perf / screenshots)
 }
 
-mainMenu();
-if (!localStorage.getItem(ADVISORY_KEY)) advisory(() => {});
+const boot = () => { mainMenu(); if (!localStorage.getItem(ADVISORY_KEY)) advisory(() => {}); };
+if (shouldPlayStudioIntro(settings)) playStudioIntro(document.body).then(boot); else boot();
