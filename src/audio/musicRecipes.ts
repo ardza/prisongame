@@ -1045,16 +1045,24 @@ const LOOPS: Record<AmbLoop, LoopSpec> = {
     build(k, total) {
       const v = k.verb('concrete', 0.8, 0.7);
       const lp = k.filt('lowpass', 7000, 0.6); lp.connect(v);
-      for (let i = 0; i < 9; i++) {
+      // trays set down: a dull body knock with only a short, damped metal edge (no ringing tones)
+      for (let i = 0; i < 10; i++) {
         const t = k.r(0, total), p = k.pan(k.r(-0.9, 0.9)); p.connect(lp);
-        const f = k.r(380, 900);
-        k.metal(p, t, f, k.r(0.08, 0.2), k.r(0.2, 0.45), [1, 1.6, 2.4, 3.3, 4.7, 6.1]);
-        if (k.rnd() < 0.5) k.metal(p, t + k.r(0.05, 0.15), f * 1.1, 0.06, 0.2, [1, 1.6, 2.4, 3.3]);
-        k.burst(p, t, 'bandpass', 2600, 1.2, 0.08, 0.03);
+        k.thunk(p, t, k.r(220, 320), k.r(90, 130), k.r(0.25, 0.4), k.r(0.06, 0.1));
+        k.burst(p, t, 'bandpass', k.r(900, 1600), 0.9, k.r(0.12, 0.22), k.r(0.03, 0.06));
+        k.metal(p, t, k.r(380, 700), k.r(0.03, 0.06), k.r(0.04, 0.08));
+        if (k.rnd() < 0.4) k.burst(p, t + k.r(0.04, 0.12), 'bandpass', k.r(1200, 2000), 1, 0.08, 0.03);
       }
-      for (let i = 0; i < 30; i++) {
+      // cutlery: dry, noisy clicks and scrapes rather than pitched tinkles
+      for (let i = 0; i < 70; i++) {
         const t = k.r(0, total), p = k.pan(k.r(-1, 1)); p.connect(lp);
-        k.metal(p, t, k.r(2400, 4800), k.r(0.015, 0.05), k.r(0.05, 0.14), [1, 1.37, 2.03, 2.71]);
+        k.burst(p, t, 'bandpass', k.r(2500, 5500), k.r(0.8, 1.6), k.r(0.04, 0.1), k.r(0.006, 0.02));
+        if (k.rnd() < 0.3) k.burst(p, t + k.r(0.03, 0.09), 'bandpass', k.r(2500, 5000), 1.2, 0.04, k.r(0.006, 0.015));
+      }
+      // fork-on-tray scrapes
+      for (let i = 0; i < 6; i++) {
+        const t = k.r(0, total - 0.3), p = k.pan(k.r(-1, 1)); p.connect(lp);
+        k.burst(p, t, 'bandpass', k.r(3000, 4500), 3, 0.05, k.r(0.08, 0.18), 0.02);
       }
       // scraping chairs
       for (let i = 0; i < 3; i++) {
@@ -1334,7 +1342,7 @@ const SHOTS: Record<AmbShot, ShotSpec> = {
       const v = k.verb('concrete', 0.8, 0.7);
       const p = k.pan(k.r(-0.5, 0.5)); p.connect(v);
       let t = 0.02;
-      for (let i = 0; i < 6; i++) { k.metal(p, t, k.r(420, 700), 0.4 / (1 + i * 0.4), 0.35, [1, 1.6, 2.4, 3.3, 4.7, 6.1]); k.burst(p, t, 'bandpass', 3000, 1, 0.2 / (1 + i), 0.03); t += k.r(0.04, 0.16) * (1 + i * 0.3); }
+      for (let i = 0; i < 6; i++) { k.thunk(p, t, k.r(200, 300), 90, 0.5 / (1 + i * 0.5), 0.09); k.metal(p, t, k.r(420, 700), 0.15 / (1 + i * 0.4), 0.1); k.burst(p, t, 'bandpass', 1800, 0.8, 0.3 / (1 + i), 0.04); t += k.r(0.04, 0.16) * (1 + i * 0.3); }
     },
   },
   saw: {
