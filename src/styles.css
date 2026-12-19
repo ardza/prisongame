@@ -1,3 +1,11 @@
+@import '@fontsource/oswald/400.css';
+@import '@fontsource/oswald/500.css';
+@import '@fontsource/oswald/600.css';
+@import '@fontsource/oswald/700.css';
+@import '@fontsource/source-sans-3/400.css';
+@import '@fontsource/source-sans-3/600.css';
+@import '@fontsource/source-sans-3/700.css';
+@import '@fontsource/special-elite/400.css';
 :root {
   --ink: #ece4d2; --ink-dim: #a9a291; --ink-faint: #6f6a5f;
   --amber: #e0a43a; --amber-dim: #9c6f22; --red: #d4503f; --green: #6fbf73; --blue: #6fa6c9;
