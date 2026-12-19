@@ -11,6 +11,8 @@ import { dist, clamp } from '../core/util';
 import { GuardDesk, Service } from './guards';
 import { Economy } from './economy';
 import { Events } from './events';
+import { Initiations, InitState } from './initiation';
+import { Crew, CrewState, freshCrew, pkey } from './crew';
 import '../data/dialogue_factions';
 
 export type JobKind = 'deliver' | 'collect' | 'hit' | 'lookout' | 'supply';
@@ -20,7 +22,7 @@ export interface Intel { id: string; fid: FID; kind: 'brawl' | 'stash' | 'drop' 
 export interface UWState {
   stand: Record<FID, number>;
   joined: FID | null; joinDay: number; inked: FID[];
-  init: { fid: FID; day: number; clean: number; ready?: boolean } | null;
+  init: InitState | null;
   initFail: Partial<Record<FID, number>>;
   job: Job | null; jobDay: Partial<Record<FID, number>>;
   snitch: number; informed: { fid: FID; day: number; leak: number }[]; intel: Intel[]; usedIntel: string[];
@@ -37,6 +39,7 @@ export interface UWState {
   seen: Record<string, boolean>;
   sentenceOff: number; foughtDay: number; brickCalmDay: number;
   log: { day: number; text: string }[];
+  crew: CrewState;
 }
 
 const fresh = (): UWState => ({
@@ -44,7 +47,7 @@ const fresh = (): UWState => ({
   job: null, jobDay: {}, snitch: 0, informed: [], intel: [], usedIntel: [], debt: null, hit: null, hassle: {}, guards: {},
   deliveries: [], shakePlan: null, events: { day: 0, list: [] }, fish: 0, letterI: 0, lastMail: 0, visitDay: 0,
   shock: { table: 0, pier: 0, count: 0 }, prevMult: {}, gamble: { day: 0, hands: 0, net: 0 }, seen: {},
-  sentenceOff: 0, foughtDay: 0, brickCalmDay: 0, log: [],
+  sentenceOff: 0, foughtDay: 0, brickCalmDay: 0, log: [], crew: freshCrew(),
 });
 
 /** Runtime-only world state (not saved): ongoing scenes in the yard. */
@@ -58,6 +61,8 @@ export class Underworld {
   cur: Person | null = null;
   res = ''; svc: Service | null = null; item = '';
   guards: GuardDesk; eco: Economy; ev: Events;
+  /** initiations that play out in the world (src/game/initiation.ts) and your own crew (src/game/crew.ts) */
+  ini: Initiations; crew: Crew;
   blackout = false; yardClosed = false;
   approach: Approach | null = null;
   brawl: Brawl | null = null;
@@ -73,6 +78,8 @@ export class Underworld {
     this.guards = new GuardDesk(this);
     this.eco = new Economy(this);
     this.ev = new Events(this);
+    this.ini = new Initiations(this);
+    this.crew = new Crew(this);
     this.assign();
   }
 
@@ -99,6 +106,9 @@ export class Underworld {
     }
     for (const p of g.people) if (p.kind === 'guard') this.guards.ensure(p);
   }
+
+  /** Put an inmate in a crew (ink + accent). Used by Population for Block B and ferry arrivals. */
+  enlist(p: Person, f: FID) { this.members.set(p.id, f); p.ap = { ...p.ap, accent: FACTIONS[f].accent, ink: f }; }
 
   // ───────────────────────── queries ─────────────────────────
   fidOf(p: Person | null | undefined): FID | null { return p ? this.members.get(p.id) || null : null; }
@@ -129,12 +139,16 @@ export class Underworld {
     if (p.kind === 'guard') { const k = this.guards.knowWord(p); return k ? ` · ${k}` : ''; }
     if (this.approach?.pid === p.id) return ' · wants a word';
     if (this.s.job?.target && p.name === this.s.job.target) return ' · your errand';
+    if (this.s.init?.who && pkey(p) === this.s.init.who) return ' · your initiation';
+    if (this.crew.isMember(p)) return ` · ${this.crew.s.initials}`;
+    if (this.crew.inCircle(p)) return ' · rides with you';
     return f ? ` · ${FACTIONS[f].name}` : '';
   }
 
   goal(p: Person): { x: number; y: number; tag: string } | null {
     const g = this.g;
     if (this.solitary.has(p.id)) { const s = g.map.spots.solitary[p.id % g.map.spots.solitary.length]; return { ...s, tag: 'solitary' }; }
+    const held = this.ini.holds.get(p.id); if (held) return held;
     const pr = g.period.id;
     if (pr === 'lockdown' || pr === 'rollcall') return null;
     const tile = (o: { x: number; y: number }) => ({ x: Math.floor(o.x / TILE), y: Math.floor(o.y / TILE), tag: 'uw' });
@@ -165,11 +179,13 @@ export class Underworld {
     this.cur = npc;
     if (npc.kind === 'guard') { if (npc.key) return false; g.ui.dialogue(g, npc, 'fx_guard'); return true; }
     if (npc.kind !== 'inmate' || npc.key) return false;
-    if (this.approach?.pid === npc.id) { this.approach.spoke = true; g.ui.dialogue(g, npc, 'fx_extort'); return true; }
+    if (this.ini.talk(npc)) return true;
+    if (this.approach?.pid === npc.id) { this.approach.spoke = true; g.ui.dialogue(g, npc, this.approach.kind === 'recruit' && this.crew.s.shake ? 'cr_shake' : 'fx_extort'); return true; }
     const j = this.s.job;
     if (j && !j.done && j.target === npc.name && (j.kind === 'deliver' || j.kind === 'collect')) { g.ui.dialogue(g, npc, 'fx_errand'); return true; }
     if (this.fishP.includes(npc)) { g.ui.dialogue(g, npc, 'fx_fish'); return true; }
     if (this.fidOf(npc)) { g.ui.dialogue(g, npc, 'fx_member'); return true; }
+    if (this.crew.talk(npc)) return true;
     if (g.rng.chance(0.45)) { g.ui.dialogue(g, npc, 'fx_rumour'); return true; }
     return false;
   }
@@ -177,6 +193,7 @@ export class Underworld {
   onPlayerHit(t: Person) {
     const g = this.g;
     this.s.foughtDay = g.day;
+    if (this.ini.onPlayerHit(t)) return;
     const f = this.fidOf(t);
     if (!f) return;
     if (this.approach?.pid === t.id && !t.hostile) { t.hostile = true; this.approach = null; }
@@ -190,6 +207,8 @@ export class Underworld {
 
   onKO(p: Person, by: Person) {
     const g = this.g;
+    if (this.ini.onKO(p, by)) return;
+    this.crew.onKO(p, by);
     if (p === g.player) {
       const f = this.fidOf(by);
       if (f && this.s.debt?.fid === f && this.s.debt.strikes >= 2) { this.s.debt.owed = Math.ceil(this.s.debt.owed / 2); this.s.debt.strikes = 1; this.s.debt.due = g.day + 2; g.notify(`"Consider that the interest." Your debt to the Clerk is now $${this.s.debt.owed}.`, 'bad'); this.log('Got beaten over the Clerk\'s money.'); }
@@ -200,8 +219,6 @@ export class Underworld {
     }
     const f = this.fidOf(p);
     if (by === g.player && f) {
-      const inYard = g.period.id === 'yard' && g.roomOf(g.player)?.id === 'yard';
-      if (this.s.init?.fid === 'pier' && f === 'table' && inYard && !this.s.init.ready) { this.s.init.ready = true; g.notify('People saw that. Go and see Gaff on the court.', 'good'); }
       const j = this.s.job;
       if (j && !j.done && j.kind === 'hit' && f === (j.fid === 'pier' ? 'table' : 'pier')) { j.done = true; g.notify('Job done. Go and get paid.', 'good'); }
       if (j && !j.done && j.kind === 'collect' && j.target === p.name) { j.progress = 1; g.notify(`${this.nameOf(p)} is down. Take what he owes — talk to him when he comes round.`, 'warn'); }
@@ -251,6 +268,8 @@ export class Underworld {
     this.tick += dt;
     this.updateBrawl(dt);
     this.updateApproach(dt);
+    this.ini.update(dt);
+    this.crew.update(dt);
     this.ev.updateDrop(dt);
     // protection, snitch-watch and barks a few times a second
     this.protectT -= dt;
@@ -340,7 +359,7 @@ export class Underworld {
     cands.sort((a, b) => dist(a.x, a.y, pl.x, pl.y) - dist(b.x, b.y, pl.x, pl.y));
     const p = cands[0];
     this.approach = { pid: p.id, fid: f, kind, t: 0, waited: 0 };
-    if (kind === 'hit') { p.hostile = true; p.bark = this.s.hit?.why === 'snitch' ? 'Rat!' : 'You know what this is.'; p.barkT = 3; g.notify(`Someone from ${FACTIONS[f].name} is coming for you. ${this.s.joined ? 'Stay near your crew.' : 'Fight, run, or find a guard.'}`, 'bad'); this.approach = null; this.s.hit = null; }
+    if (kind === 'hit') { if (this.s.hit?.why === 'crew') this.crew.armed(p); p.hostile = true; p.bark = this.s.hit?.why === 'snitch' ? 'Rat!' : 'You know what this is.'; p.barkT = 3; g.notify(`Someone from ${FACTIONS[f].name} is coming for you. ${this.s.joined ? 'Stay near your crew.' : 'Fight, run, or find a guard.'}`, 'bad'); this.approach = null; this.s.hit = null; }
     else g.notify(kind === 'extort' ? `One of ${FACTIONS[f].name}'s boys is heading your way.` : 'Someone\'s heading your way.', 'warn');
     return true;
   }
@@ -465,6 +484,8 @@ export class Underworld {
     this.storyBeats();
     this.ev.onMinute(t);
     this.guards.onMinute(t);
+    this.ini.onMinute(t);
+    this.crew.onMinute(t);
     if (t === 1020 && this.yardClosed) { this.yardClosed = false; g.applySchedule(); }
     // pressure: extortion & hits, only where people actually are
     const pr = g.period.id;
@@ -480,13 +501,13 @@ export class Underworld {
     // initiation progress (reads yesterday's dayLog before Game resets it)
     const ini = this.s.init;
     if (ini && !ini.ready) {
-      if (ini.fid === 'count') {
+      if (ini.fid === 'count' && !ini.stage) {
         const clean = g.dayLog.morning && g.dayLog.evening && g.dayLog.clean && this.s.foughtDay !== g.day - 1 && this.s.foughtDay !== g.day;
         ini.clean = clean ? ini.clean + 1 : 0;
-        if (ini.clean >= 3) { ini.ready = true; g.notify('Three clean days. Brother Sol will want to see you.', 'good'); }
+        if (ini.clean >= 3) { ini.stage = 'test'; g.notify('Three clean days. Brother Sol will want to see you.', 'good'); }
         else g.notify(clean ? `Old Heads: ${ini.clean}/3 clean days.` : 'Old Heads: the count starts over. Clean days only.', clean ? 'good' : 'warn');
       }
-      if (ini.fid === 'table') {
+      if (ini.fid === 'table' && ini.alt) {
         if (!g.has('parcel') && !g.stash.includes('parcel')) this.failInit('The parcel is gone. The Clerk will have heard by breakfast.');
         else if (g.day >= ini.day + 2) { ini.ready = true; g.notify('Two nights. The parcel\'s still yours. Take it back to the Clerk.', 'good'); }
       }
@@ -520,6 +541,7 @@ export class Underworld {
     if (this.s.brickCalmDay && this.s.brickCalmDay < g.day && g.flags.viktor_deal === 'refused' && !g.flags.brick_settled) { const b = g.npc('brick'); if (b) b.hostile = true; this.s.brickCalmDay = 0; }
     if (this.s.job && this.s.job.day < g.day && !this.s.job.done) { g.notify(`You let ${FACTIONS[this.s.job.fid].name}'s errand slide.`, 'warn'); this.adjust(this.s.job.fid, -4, '', true); if (this.s.job.kind === 'deliver' && g.count('cigs') >= 2) { /* kept the smokes */ } this.s.job = null; }
     this.ev.planDay();
+    this.crew.onMorning();
   }
 
   private storyBeats() {
@@ -535,25 +557,18 @@ export class Underworld {
   }
 
   // ───────────────────────── joining ─────────────────────────
-  startInit(f: FID) {
-    const g = this.g;
-    this.s.init = { fid: f, day: g.day, clean: 0 };
-    if (f === 'table') { g.give('parcel'); g.notify('Initiation: hold the Clerk\'s parcel for two nights. Desk or pockets — just don\'t lose it.', 'warn'); }
-    if (f === 'pier') g.notify('Initiation: put a Syndicate man on the ground in the yard, where people can see.', 'warn');
-    if (f === 'count') g.notify('Initiation: three clean days. Both roll calls, no infractions, no fights.', 'warn');
-    this.log(`Started the ${FACTIONS[f].name} initiation.`);
-  }
-  failInit(why: string) {
-    const g = this.g, f = this.s.init!.fid;
-    g.notify(why, 'bad');
-    this.adjust(f, -10, 'failed initiation');
-    this.s.initFail[f] = g.day + 3; this.s.init = null;
-  }
+  /** mode (Syndicate): 'hit' = the collection that becomes a hit, 'parcel' = the squeamish road */
+  startInit(f: FID, mode?: string) { if (!this.crew.founded) this.ini.start(f, mode); }
+  failInit(why: string) { this.ini.fail(why); }
   join(f: FID) {
     const g = this.g;
+    if (this.crew.founded) return;
+    const ini = this.s.init?.fid === f ? this.s.init : null;
     if (this.s.init?.fid === 'table') g.take('parcel') || (g.stash.includes('parcel') && g.stash.splice(g.stash.indexOf('parcel'), 1));
+    this.ini.endLive();
     this.s.init = null; this.s.joined = f; this.s.joinDay = g.day;
-    this.s.stand[f] = Math.max(this.s.stand[f], 50);
+    // Viktor respects the man who did the work more than the man who held a parcel
+    this.s.stand[f] = Math.max(this.s.stand[f], ini?.alt ? 32 : ini?.ownBlade ? 55 : 50);
     for (const r of FACTIONS[f].rivals) this.adjust(r, -20, 'you picked a side');
     for (const o of FIDS) if (o !== f && !FACTIONS[f].rivals.includes(o)) this.adjust(o, -3, '', true);
     g.player.ap = { ...g.player.ap, accent: FACTIONS[f].accent, ink: f };
@@ -665,7 +680,12 @@ export class Underworld {
     g.player.ap = { ...g.player.ap, accent: this.s.joined ? FACTIONS[this.s.joined].accent : undefined, ink };
     for (let i = 0; i < Math.min(this.s.fish, this.fishP.length); i++) this.ev.landFish(this.fishP[i], true);
     for (const p of g.people) if (p.kind === 'guard') this.guards.ensure(p);
+    this.crew.load();
   }
+  /** held at a scripted spot by an initiation (Ambient leaves them alone) */
+  held(p: Person) { return this.ini.holds.has(p.id); }
+  /** objective pointer for initiations (see Guide.compute) */
+  guideTarget() { return this.ini.guide(); }
 
   // dialogue helpers
   memberLine(npc: Person) {

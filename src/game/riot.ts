@@ -34,7 +34,7 @@ export interface RiotRun {
   part: number; seen: boolean; lastHit: number; looted: number; arrested: boolean; tied: boolean; hitGuard: boolean; hitRival: number;
   gasCd: number; barkT: number; endT: number; gateOpen: boolean; roomsHot: Set<string>;
   speeds: Map<number, number>; lootSpots: { x: number; y: number; kind: string }[]; looted_: Set<string>;
-  gasOnPlayer: number; coordinated: boolean; rally?: { x: number; y: number }; stall?: number; gassed?: boolean;
+  gasOnPlayer: number; coordinated: boolean; rally?: { x: number; y: number }; casualty?: Person; stall?: number; gassed?: boolean;
 }
 
 export interface RiotState {
@@ -298,7 +298,7 @@ export class RiotSystem {
     this.cur = c; this.s.active = kind;
     const yard = (p: Person) => { const r = g.roomOf(p)?.id; return r === 'yard' || r === 'yardway'; };
     for (const p of g.people) {
-      if (p.kind !== 'inmate' || p.hidden || p.sleeping || uw.solitary.has(p.id) || g.scene.owns(p)) continue;
+      if (p.kind !== 'inmate' || p.hidden || p.dead || p.sleeping || uw.solitary.has(p.id) || g.scene.owns(p)) continue;
       const fid = uw.fidOf(p);
       let role: Role;
       const R = g.rng.next();
@@ -527,9 +527,10 @@ export class RiotSystem {
   // ───────────────────────── riot team ─────────────────────────
   private deploy() {
     const g = this.g, c = this.cur!;
-    const n = c.kind === 'prison' ? 6 : 4;
+    const n = c.kind === 'prison' ? 8 : 5; // ~50 men on the block now
     for (let i = 0; i < n; i++) {
       const p = makePerson({ name: 'Riot Officer', kind: 'guard', ap: RIOT_AP(i), x: (77 + (i % 3)) * TILE + 16, y: (23 + Math.floor(i / 3) * 2) * TILE + 16, speed: 58, gstate: 'post' });
+      { const tx = 77 + (i % 3), ty = 23 + Math.floor(i / 3) * 2; if (g.blocked(p, tx, ty)) { const f = this.freeNear(78, 24, p); p.x = f.x * TILE + 16; p.y = f.y * TILE + 16; } }
       p.hp = 400; p.dir = Math.PI;
       g.people.push(p); c.team.push(p); c.slots.set(p.id, i);
     }
@@ -789,7 +790,12 @@ export class RiotSystem {
     const until = c.kind === 'prison' ? (Math.floor(g.time / 1440) + 2) * 1440 + 360 : (Math.floor(g.time / 1440) + 1) * 1440 + 1020;
     const dayN = Math.floor(until / 1440) + (g.day - Math.floor(g.time / 1440));
     lines.push(`LOCKDOWN until Day ${dayN}, ${c.kind === 'prison' ? '06:00' : '17:00'}. Meals through the slot. No yard. Every cell gets tossed.`);
+    // a riot is not a pillow fight: now and then a man doesn't get up (rare — population.ts refills slowly)
+    const pool = [...c.rioters.values()].filter((r) => !r.p.key && !r.p.dead && r.role === 'fight' && (r.down || r.p.ko > 0 || r.hits > 0));
+    const dies = pool.length && g.pop && g.rng.chance(c.kind === 'prison' ? 0.3 : 0.15) ? g.pick(pool).p : null;
+    if (dies) lines.push(`${dies.name} doesn't get up. They take him out under a sheet, and the block goes very quiet.`);
     const leaderGuard = c.team[0];
+    if (dies) c.casualty = dies;
     g.ui.card(c.kind === 'prison' ? 'The Riot' : 'Gang Riot', lines, () => this.cleanup(punish, until, leaderGuard));
   }
 
@@ -797,9 +803,12 @@ export class RiotSystem {
     const g = this.g, c = this.cur!, uw = g.uw, pl = g.player;
     // ringleaders among the NPCs go to the hole
     const worst = [...c.rioters.values()].filter((r) => !r.p.key && r.hits > 2).sort((a, b) => b.hits - a.hits).slice(0, 3);
-    for (const r of worst) uw.toSolitary(r.p);
+    const dead = c.casualty;
+    if (dead && !dead.dead) g.pop?.kill(dead, c.kind === 'prison' ? 'riot' : 'shanked');
+    for (const r of worst) if (!r.p.dead) uw.toSolitary(r.p);
     for (const r of c.rioters.values()) {
       const p = r.p;
+      if (p.dead) continue;
       p.speed = c.speeds.get(p.id) ?? p.speed;
       p.act = undefined; p.ko = 0; p.hp = Math.max(p.hp, 50); p.hostile = p.key === 'brick' && g.flags.viktor_deal === 'refused' && !g.flags.brick_settled;
       p.path = []; p.goal = undefined; p.moving = false;

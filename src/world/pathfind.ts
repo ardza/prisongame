@@ -1,12 +1,16 @@
 import { MAP_W, MAP_H } from './map';
 
+const N = MAP_W * MAP_H;
+const G = new Float32Array(N), CAME = new Int32Array(N), CLOSED = new Uint8Array(N), SEEN = new Int32Array(N);
+let GEN = 0;
+
 /** A* on the tile grid with 8-way movement (no corner cutting). */
 export function findPath(sx: number, sy: number, tx: number, ty: number, passable: (x: number, y: number) => boolean, maxNodes = 6000): { x: number; y: number }[] | null {
   if (sx === tx && sy === ty) return [];
-  const N = MAP_W * MAP_H;
-  const g = new Float32Array(N).fill(Infinity);
-  const came = new Int32Array(N).fill(-1);
-  const closed = new Uint8Array(N);
+  // scratch buffers are reused between searches; a generation stamp marks which entries are live
+  if (++GEN >= 0x7fffffff) { GEN = 1; SEEN.fill(0); }
+  const g = G, came = CAME, closed = CLOSED, seen = SEEN, gen = GEN;
+  const touch = (i: number) => { if (seen[i] !== gen) { seen[i] = gen; g[i] = Infinity; came[i] = -1; closed[i] = 0; } };
   const heap: number[] = []; const f: number[] = [];
   const push = (i: number, fi: number) => {
     heap.push(i); f.push(fi); let k = heap.length - 1;
@@ -18,7 +22,7 @@ export function findPath(sx: number, sy: number, tx: number, ty: number, passabl
     return top;
   };
   const h = (x: number, y: number) => { const dx = Math.abs(x - tx), dy = Math.abs(y - ty); return dx + dy - 0.59 * Math.min(dx, dy); };
-  const s = sy * MAP_W + sx; g[s] = 0; push(s, h(sx, sy));
+  const s = sy * MAP_W + sx; touch(s); g[s] = 0; push(s, h(sx, sy));
   let n = 0;
   while (heap.length && n++ < maxNodes) {
     const cur = pop(); if (closed[cur]) continue; closed[cur] = 1;
@@ -35,7 +39,7 @@ export function findPath(sx: number, sy: number, tx: number, ty: number, passabl
       if (!(nx === tx && ny === ty) && !passable(nx, ny)) continue;
       if (nx === tx && ny === ty && !passable(nx, ny)) continue;
       if (dx && dy && (!passable(cx + dx, cy) || !passable(cx, cy + dy))) continue;
-      const ni = ny * MAP_W + nx; if (closed[ni]) continue;
+      const ni = ny * MAP_W + nx; touch(ni); if (closed[ni]) continue;
       const ng = g[cur] + (dx && dy ? 1.414 : 1);
       if (ng < g[ni]) { g[ni] = ng; came[ni] = cur; push(ni, ng + h(nx, ny)); }
     }

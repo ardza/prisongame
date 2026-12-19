@@ -63,10 +63,12 @@ export class Guide {
     if (pr === 'rollcall' && !inCell && beforeCount) return this.spot(cell.x + 2, cell.y + 1, `Roll call — back to Cell ${cell.id}`, `Count at ${t < 720 ? '06:35' : '21:50'}`, 'routine');
     if (pr === 'lockdown' && !inCell && t >= 1320 && t < 1340 && !f.night_plan) return this.spot(cell.x + 2, cell.y + 1, `Lights out — Cell ${cell.id}`, 'Out after lights-out is an infraction', 'routine');
     // ── chapter objectives, then today's shift, then whatever the story is waiting on ──
+    const u = g.uw.guideTarget(); // crew initiations: time windows first, otherwise after the story
+    if (u?.urgent) return u;
     const s = this.story();
     if (s && !s.wait) return s;
     if (pr === 'work' && g.player.job && !g.dayLog.worked && (g.flags[`shifts_${g.day}`] || 0) < 1) return this.jobSpot();
-    return s;
+    return s || u;
   }
 
   jobSpot(): GuideTarget | null {

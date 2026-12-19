@@ -150,7 +150,7 @@ function startGame(profile: Profile, save?: any) {
     }));
     game.autosave('Arrival');
   }
-  (window as any).__game = game;
+  (window as any).__game = game; (window as any).__renderer = renderer; // test hooks (Playwright perf / screenshots)
 }
 
 mainMenu();

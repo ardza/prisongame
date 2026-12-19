@@ -15,6 +15,7 @@ import { FLOOR_COLORS } from '../render/textures';
 import { fxFrame, renderFactionsTab, shopPacksButton } from './factionsui';
 import { controlsHint, glyph, pt } from './glyphs';
 import { riotHud, keisterSection } from './riotui';
+import { renderRespectTab, yardFrame } from './hoopsui';
 
 const SHOPS: Record<string, { title: string; items: { id: string; price: number; need?: (g: Game) => boolean }[]; buys?: boolean }> = {
   wrench: { title: 'Wrench\'s Workshop Stock', items: [
@@ -93,6 +94,7 @@ export class HUD implements UIHooks {
     this.sleepfx.classList.toggle('hidden', !g.player.sleeping);
     fxFrame(this, g);
     riotHud(this, g);
+    yardFrame(this, g);
   }
 
   // ───────── hooks ─────────
@@ -340,7 +342,7 @@ export class HUD implements UIHooks {
       p.innerHTML = '<button class="close-x">✕</button><h2>Journal</h2>';
       p.querySelector('.close-x')!.addEventListener('click', () => this.closeModal());
       const tabs = el('div', 'tabs');
-      for (const [k, n] of [['inmate', 'Inmate File'], ['story', 'Story'], ['plans', 'Escape Plans'], ['people', 'People'], ['factions', 'Factions'], ['record', 'Record']]) { const b = el('button', 'tab' + (tab === k ? ' on' : ''), n); b.onclick = () => { tab = k; render(); }; tabs.appendChild(b); }
+      for (const [k, n] of [['inmate', 'Inmate File'], ['story', 'Story'], ['plans', 'Escape Plans'], ['people', 'People'], ['factions', 'Factions'], ['respect', 'Respect'], ['record', 'Record']]) { const b = el('button', 'tab' + (tab === k ? ' on' : ''), n); b.onclick = () => { tab = k; render(); }; tabs.appendChild(b); }
       p.appendChild(tabs);
       const c = el('div', 'content');
       if (tab === 'inmate') renderInmateFile(g, c);
@@ -373,6 +375,8 @@ export class HUD implements UIHooks {
         }
       } else if (tab === 'factions') {
         renderFactionsTab(g, c);
+      } else if (tab === 'respect') {
+        renderRespectTab(g, c);
       } else {
         c.innerHTML = `<div class="desc" style="font-size:16px;line-height:2">Name: <b>${g.profile.name}</b> · GW-${g.profile.number}<br>Days served: <b>${g.day}</b> · Release in <b>${g.sentence}</b> days<br>Infractions: <b>${g.infractions}</b> · Guard heat: <b>${Math.round(g.heat)}</b><br>Commissary: <b>$${g.money}</b> · Job: <b>${g.player.job || 'none'}</b></div>`;
       }

@@ -391,6 +391,7 @@ function gameplay(dt: number, r: { game: any; hud: any; renderer: any }) {
 
   if (pads.hit(B.SOUTH)) P.add('e');
   if (pads.hit(B.WEST)) P.add(' ');
+  if (pads.down(B.WEST)) K.add(' '); else K.delete(' '); // held Square = rising for a jump shot (hoops.ts)
   if (pads.hit(B.NORTH)) P.add('i');
   if (pads.hit(B.START)) P.add('escape');
   if (pads.hit(B.SELECT)) P.add('j');

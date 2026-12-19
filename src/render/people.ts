@@ -7,7 +7,7 @@ export type Outfit = 'inmate' | 'guard' | 'captain' | 'nurse' | 'warden' | 'civi
 export interface Appearance {
   skin: string; hairStyle: number; hairColor: string; facial: number; build: number; mark: number;
   outfit: Outfit; number?: string; accent?: string;
-  /** gang ink: 'table' (spade + NSS), 'pier' (anchor + 9 on the neck), 'count' (tally marks) */
+  /** gang ink: 'table' (spade + NSS), 'pier' (anchor + 9 on the neck), 'count' (tally marks), or your own crew: 'c:<design>:<INITIALS>' */
   ink?: string;
 }
 
@@ -121,7 +121,9 @@ export function actionKind(label: string, job?: string): string {
 }
 /** Pose names an NPC's `p.act` can name directly (anything else goes through actionKind). */
 const POSES = new Set(['dig', 'garden', 'lift', 'hammer', 'craft', 'fold', 'stir', 'shelve', 'eat', 'sit', 'tray', 'read', 'search', 'pick', 'shower', 'cut', 'throw', 'hoops', 'phone', 'pills', 'crossed', 'rest',
-  'benchsit', 'sitread', 'carryTray', 'smoke', 'cards', 'dice', 'lean', 'talk', 'pushup', 'rattle']);
+  'benchsit', 'sitread', 'carryTray', 'smoke', 'cards', 'dice', 'lean', 'talk', 'pushup', 'rattle', 'dribble', 'jumper', 'defend']);
+/** basketball poses the player can strike outside a timed action (src/game/hoops.ts drives them) */
+const COURT_POSES = new Set(['dribble', 'jumper', 'defend']);
 /** What an NPC standing at a schedule spot is doing. */
 function stationKind(tag: string, p: Person): string {
   switch (tag) {
@@ -241,7 +243,7 @@ export function updateAnim(p: Person, g: Game, dt: number, emit: Emit) {
 
   // current activity
   let act = '';
-  if (p === g.player) { if (g.busyT > 0 && p.act) act = actionKind(p.act, p.job); }
+  if (p === g.player) { if (g.busyT > 0 && p.act) act = actionKind(p.act, p.job); else if (p.act && COURT_POSES.has(p.act)) act = p.act; }
   else if (p.act && !p.sleeping && p.ko <= 0 && !p.hostile && !(p.kind === 'guard' && p.gstate === 'chase')) act = POSES.has(p.act) ? p.act : actionKind(p.act, p.job);
   else if (p.kind === 'inmate' && !p.moving && !p.hostile && !p.sleeping && p.goalTag && p.goal && a.spd < 12
     && Math.floor(p.x / TILE) === p.goal.x && Math.floor(p.y / TILE) === p.goal.y) act = stationKind(p.goalTag, p);
@@ -535,6 +537,25 @@ function applyAction(P: Pose, act: string, T: number, p: Person, bw: number) {
       if (kk < 0.5) { const j = Math.sin(kk / 0.5 * PI); P.jump = j * 7; H[0] = v3(3, -24 - j * 12, 2.5); H[1] = v3(3, -24 - j * 12, -2.5); P.crouch = kk < 0.08 ? 2 : 0; }
       else { const b = Math.abs(Math.sin((kk - 0.5) * 2 * PI * 2)); H[0] = v3(6, -9 - b * 0.5, 3.5); H[1] = v3(1, -6, -tw(bw) / 2 - 0.5); P.crouch = 1; }
       P.prop = (ctx, PP, pr) => ball(ctx, PP, pr, kk); P.propTop = true;
+      break;
+    }
+    // ── playable basketball (src/game/hoops.ts): shotK 0..1 is set by the game, hb = holding the ball ──
+    case 'dribble': {
+      const kk = 0.5 + ((T / 0.6) % 1) * 0.5, b = Math.abs(Math.sin((kk - 0.5) * 2 * PI * 2));
+      H[0] = v3(6, -9 - b * 0.5, 3.5); H[1] = v3(3, -12, -tw(bw) / 2 - 1.5); P.crouch = 1.5;
+      if ((p as any).hb) { P.prop = (ctx, PP, pr) => ball(ctx, PP, pr, kk); P.propTop = true; }
+      break;
+    }
+    case 'jumper': {
+      const k = clamp((p as any).shotK ?? 0, 0, 1), j = Math.sin(Math.min(1, k / 0.9) * PI), rel = k > 0.58;
+      P.jump = j * 8; P.crouch = k < 0.1 ? 2.5 : 0;
+      H[0] = v3(rel ? 6 : 3, -26 - j * 9, 2); H[1] = v3(rel ? 5 : 3, -25 - j * 9, -2.5);
+      if (!rel && (p as any).hb) { P.prop = (ctx, PP, pr) => ball(ctx, PP, pr, 0.25); P.propTop = true; }
+      break;
+    }
+    case 'defend': {
+      const s = Math.sin(T * 5 + P.seed);
+      H[0] = v3(4, -17 - s * 1.5, 8.5); H[1] = v3(4, -17 + s * 1.5, -8.5); P.crouch = 2.5;
       break;
     }
     case 'phone': {
@@ -925,11 +946,12 @@ function drawArms(ctx: CanvasRenderingContext2D, ap: Appearance, o: Look, B: Bod
   if (o.sleeve === 'long') strokeAll(cloth, w, (q, e) => P3(q.a, e, q.b));
   else if (o.sleeve === 'rolled') {
     strokeAll(skin, w2, (q, e) => P2(e, q.b));
-    if (ap.ink === 'table' || ap.ink === 'count') { // forearm ink
+    if (ap.ink === 'table' || ap.ink === 'count' || ap.ink?.startsWith('c:')) { // forearm ink
       const INK = far ? 'rgba(22,30,52,0.45)' : 'rgba(22,30,52,0.62)';
       each((q, e) => {
         const m = lerpP(e, q.b, 0.42), dx = q.b[0] - e[0], dy = q.b[1] - e[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
         if (ap.ink === 'table') { ctx.fillStyle = INK; ctx.beginPath(); ctx.ellipse(m[0], m[1], w2 * 0.32, w2 * 0.38, Math.atan2(dy, dx), 0, PI * 2); ctx.fill(); }
+        else if (ap.ink !== 'count') { const r = w2 * 0.34; ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(m[0] + nx * r, m[1] + ny * r); ctx.lineTo(m[0] + dx / L * r, m[1] + dy / L * r); ctx.lineTo(m[0] - nx * r, m[1] - ny * r); ctx.lineTo(m[0] - dx / L * r, m[1] - dy / L * r); ctx.fill(); } // your crew's mark
         else { ctx.strokeStyle = INK; ctx.lineWidth = 0.35; ctx.beginPath(); for (let k = 0; k < 3; k++) { const c = lerpP(e, q.b, 0.3 + k * 0.1); ctx.moveTo(c[0] - nx * w2 * 0.35, c[1] - ny * w2 * 0.35); ctx.lineTo(c[0] + nx * w2 * 0.35, c[1] + ny * w2 * 0.35); } ctx.stroke(); }
       });
     }
@@ -1752,7 +1774,7 @@ function drawFloored(ctx: CanvasRenderingContext2D, p: Person, a: Anim, x: numbe
   ctx.restore();
   const hx = x + Math.sin(ang) * 30, hy = y - Math.cos(ang) * 30;
   a.hx = hx; a.hy = hy;
-  if (flat > 0.95 && p.ko > 0) { // dizzy stars
+  if (flat > 0.95 && p.ko > 0 && !p.dead) { // dizzy stars (not for the dead)
     for (let i = 0; i < 3; i++) {
       const w = t * 4 + i * 2.1;
       const sx = hx + Math.cos(w) * 8, sy = hy - 6 + Math.sin(w) * 3;
@@ -1943,6 +1965,18 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, ap: Appearance, size
   ctx.restore();
 }
 
+/** A self-made crew's tattoo design, centred on x, top at y (≈14px tall at s=1). Also used by the founding screen. */
+export function drawCrewMark(ctx: CanvasRenderingContext2D, design: string, x: number, y: number, s: number) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  if (design === 'crown') { ctx.moveTo(-6, 12); ctx.lineTo(-6, 4); ctx.lineTo(-3, 8); ctx.lineTo(0, 1); ctx.lineTo(3, 8); ctx.lineTo(6, 4); ctx.lineTo(6, 12); ctx.closePath(); ctx.stroke(); ctx.fillRect(-6, 11, 12, 2); }
+  else if (design === 'star') { for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 4 / 5; const px = Math.cos(a) * 6.5, py = 7 + Math.sin(a) * 6.5; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.closePath(); ctx.stroke(); }
+  else if (design === 'dagger') { ctx.moveTo(0, 0); ctx.lineTo(1.6, 3); ctx.lineTo(1.2, 9); ctx.lineTo(-1.2, 9); ctx.lineTo(-1.6, 3); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(-4.5, 9.4); ctx.lineTo(4.5, 9.4); ctx.moveTo(0, 9.4); ctx.lineTo(0, 13.5); ctx.stroke(); }
+  else if (design === 'lock') { ctx.arc(0, 5.5, 3.4, Math.PI, 0); ctx.stroke(); ctx.fillRect(-5, 5.5, 10, 8); }
+  else { ctx.strokeRect(-6.5, 3, 6, 6); ctx.strokeRect(0.5, 5, 6, 6); ctx.fillRect(-4.2, 5.2, 1.6, 1.6); ctx.fillRect(2.7, 7.2, 1.6, 1.6); } // dice: snake eyes
+  ctx.restore();
+}
+
 /** Gang ink on the neck of a portrait (the forearm isn't in frame, so every crew's mark shows here). */
 function drawInkPortrait(ctx: CanvasRenderingContext2D, ink: string, nw: number) {
   ctx.save();
@@ -1957,6 +1991,10 @@ function drawInkPortrait(ctx: CanvasRenderingContext2D, ink: string, nw: number)
   } else if (ink === 'table') { // spade with NSS beside it
     ctx.beginPath(); ctx.moveTo(x, y0); ctx.bezierCurveTo(x + 7, y0 + 5, x + 6.5, y0 + 10.5, x + 1.6, y0 + 9.6); ctx.lineTo(x + 2.5, y0 + 13.5); ctx.lineTo(x - 2.5, y0 + 13.5); ctx.lineTo(x - 1.6, y0 + 9.6); ctx.bezierCurveTo(x - 6.5, y0 + 10.5, x - 7, y0 + 5, x, y0); ctx.fill();
     ctx.font = '700 7px Oswald, sans-serif'; ctx.textAlign = 'left'; ctx.fillText('NSS', x + 7, y0 + 11);
+  } else if (ink.startsWith('c:')) { // your own crew: design + initials
+    const [, design, init] = ink.split(':');
+    drawCrewMark(ctx, design, x, y0, 1);
+    ctx.font = '700 7px Oswald, sans-serif'; ctx.textAlign = 'left'; ctx.fillText((init || '').slice(0, 4), x + 7.5, y0 + 11);
   } else if (ink === 'count') { // tally marks: years inside
     ctx.lineWidth = 1.5; ctx.beginPath();
     for (let k = 0; k < 4; k++) { ctx.moveTo(x - 6 + k * 3.4, y0 + 1); ctx.lineTo(x - 6 + k * 3.4, y0 + 13); }

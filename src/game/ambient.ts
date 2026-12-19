@@ -16,6 +16,7 @@ import { TILE, Deco } from '../world/map';
 import { FACTIONS, FID } from '../data/factions';
 import { dist, clamp, angleDiff } from '../core/util';
 import { bleacherSeats } from '../render/props';
+import { CREW_TALK } from '../data/crewdata';
 
 const UP = -Math.PI / 2, DOWN = Math.PI / 2, LEFT = Math.PI, RIGHT = 0;
 type Pt = { x: number; y: number };
@@ -68,6 +69,7 @@ const TALK: Record<string, string[][]> = {
   table: [['Viktor wants the books by Friday.', 'Clerk has the books.', 'Clerk is the books.'], ['Dock boys are loud today.', 'Children are always loud.'], ['Polite. Always polite.'], ['Nobody owes Viktor long.']],
   pier: [['Landlord\'s lifting again.', 'Let him. Old men need hobbies.'], ['Gaff says we own the court.', 'Gaff says a lot.'], ['Dock Boys, baby.'], ['Tide\'s ours.']],
   count: [['What day you on?', 'Two thousand and twelve.', 'Keep counting.'], ['Brother Sol says patience.', 'Sol\'s got thirty years of it.'], ['One day. Then the next one.']],
+  crew: CREW_TALK,
   guard: [['Coffee machine\'s down again.', 'Warden\'s got a machine. Works fine.'], ['You on doubles?', 'Always on doubles.'], ['Rourke wants the count early.', 'Rourke wants everything early.'], ['That new fish is trouble.', 'They\'re all trouble. Some hide it.'], ['Ferry\'s late.', 'Fog.'], ['Quiet today.', 'Don\'t jinx it.'], ['Four more hours.', 'Four more years.']],
 };
 const NIGHT_BARS = ['Lights out.', 'Bunks. Now.', 'Sleep, gentlemen.', 'Feet off the bars.', 'I hear that radio, it\'s mine.', 'Count\'s at six. Be in it.'];
@@ -224,18 +226,25 @@ export class Ambient {
       this.V('gardenChat', this.ring(T(25, 53).x + 12, T(25, 53).y + 16, 3, 20, { ctx: 'garden', grp: 'garden' }, 0.3).map((s, i) => ({ ...s, pose: i === 0 ? 'crossed' : undefined })));
       this.V('jog', [0, 1, 2].map((i) => this.S(JOG[i][0], JOG[i][1], { si: i } as Partial<Slot>)));
       this.V('loose', this.ring(T(52, 47).x, T(52, 47).y + 20, 4, 22, { ctx: 'yard', grp: 'loose' }));
+      const ct = g.uw.crew.turfCenter(); // your crew's spot, once you've claimed one
+      if (ct) this.V('crewTurf', this.ring(ct.x, ct.y, 6, 24, { ctx: 'crew', grp: 'crew' }, 0.3).map((s, i) => ({ ...s, pose: i === 1 ? 'smoke' : i % 2 ? 'crossed' : undefined })));
     } else if (pr === 'free' || pr === 'work' || pr === 'shower' || pr === 'rollcall') {
       this.V('tv', [this.S(40, 15, { pose: 'crossed' }), this.S(40, 16), this.S(39, 17, { pose: 'crossed' })].map((s) => ({ ...s, look: { x: 42 * TILE + 16, y: 15 * TILE + 8 }, ctx: 'tv', grp: 'tv' })));
       this.V('cards', this.ring(21 * TILE + 16, 16 * TILE + 18, 4, 21, { pose: 'cards', ctx: 'cards', grp: 'cards' }, 0));
       this.V('blockEast', this.ring(33 * TILE + 16, 16 * TILE + 20, 4, 21, { ctx: 'block', grp: 'blockE' }, 0.5).map((s, i) => ({ ...s, pose: i === 2 ? 'crossed' : undefined })));
       this.V('blockWest', this.ring(16 * TILE + 16, 16 * TILE + 20, 3, 19, { ctx: 'block', grp: 'blockW' }, 0.2));
+      // Block B's own corridor: TV at the east end, a card game west, two knots of talk
+      this.V('tvB', [this.S(72, 70, { pose: 'crossed' }), this.S(72, 71), this.S(71, 72, { pose: 'crossed' })].map((s) => ({ ...s, look: { x: 74 * TILE + 16, y: 70 * TILE + 8 }, ctx: 'tv', grp: 'tvB' })));
+      this.V('cardsB', this.ring(39 * TILE + 16, 71 * TILE + 18, 4, 21, { pose: 'cards', ctx: 'cards', grp: 'cardsB' }, 0));
+      this.V('blockEastB', this.ring(65 * TILE + 16, 71 * TILE + 20, 4, 21, { ctx: 'block', grp: 'blockEB' }, 0.5).map((s, i) => ({ ...s, pose: i === 2 ? 'crossed' : undefined })));
+      this.V('blockWestB', this.ring(47 * TILE + 16, 71 * TILE + 20, 3, 19, { ctx: 'block', grp: 'blockWB' }, 0.2));
       this.V('cardTable', [[45, 11, DOWN], [46, 11, DOWN], [47, 11, DOWN], [46, 13, UP], [45, 13, UP]].map(([x, y, d]) => this.S(x, y, { dir: d, pose: 'cards', ctx: 'cards', grp: 'cardTable' })));
       this.V('library', STATIONS.library.map(([x, y, pose, d]) => this.S(x, y, { pose, dir: d, ctx: 'library', grp: 'library' })));
       for (const job of ['laundry', 'kitchen', 'workshop'] as const) this.V(job, STATIONS[job].map(([x, y, pose, d]) => this.S(x, y, { pose, dir: d, ctx: job, grp: job })));
       this.V('mossDesk', [this.S(41, 37, { pose: 'read', dir: UP, ctx: 'library', grp: 'library' })]);
       // cells: two spots at the bars (inside) and one outside each door for a visitor
       for (const c of g.map.cells) {
-        const top = c.y === 11, iy = top ? c.y + 2 : c.y, oy = top ? c.y + 4 : c.y - 2, face = top ? DOWN : UP;
+        const top = c.top, iy = top ? c.y + 2 : c.y, oy = top ? c.y + 4 : c.y - 2, face = top ? DOWN : UP;
         this.V(`bars${c.id}`, [this.S(c.x + 2, iy, { dir: face, ctx: 'bars', grp: `bars${c.id}` }), this.S(c.x + 1, iy, { dir: face, ctx: 'bars', grp: `bars${c.id}` }), this.S(c.x + 2, oy, { dir: -face, ctx: 'bars', grp: `bars${c.id}` })]
           .map((s, i) => ({ ...s, py: s.py + (i === 2 ? (top ? -6 : 8) : top ? 6 : -10) })));
         this.V(`cell${c.id}`, [this.S(c.x + 1, c.y + 1, { pose: 'read', dir: top ? DOWN : UP }), this.S(c.x + 2, c.y + 1, { pose: 'read', dir: RIGHT })]);
@@ -259,6 +268,12 @@ export class Ambient {
 
   /** Where this inmate would like to be this hour, most wanted first. */
   private prefs(p: Person): string[] {
+    const list = this.prefsBase(p);
+    if (this.g.pop?.blockOf(p) !== 'B') return list;
+    const toB: Record<string, string> = { tv: 'tvB', cards: 'cardsB', blockEast: 'blockEastB', blockWest: 'blockWestB' };
+    return list.map((v) => toB[v] || v);
+  }
+  private prefsBase(p: Person): string[] {
     const g = this.g, pr = g.period.id, f = g.uw.fidOf(p), k = p.key;
     const rot = <T>(a: T[]) => { const n = (p.id + Math.floor(this.slot(0) / 40) + g.day) % a.length; return a.slice(n).concat(a.slice(0, n)); };
     if (pr === 'rollcall') return [`bars${p.cell}`];
@@ -270,6 +285,7 @@ export class Ambient {
       if (k === 'brick') return ['weights', 'weightsChat'];
       if (k === 'gaff') return ['hoops', 'courtside'];
       if (k === 'sol') return ['garden', 'gardenChat'];
+      if (g.uw.crew.isMember(p) && this.venues.has('crewTurf')) return ['crewTurf', 'crewTurf', 'loose'];
       if (f === 'table') return rot(['weights', 'weightsChat', 'dice']).concat(['weights', 'weightsChat', 'benchChat', 'loose']);
       if (f === 'pier') return rot(['hoops', 'hoops', 'bleacherS', 'hoops', 'dice']).concat(['hoops', 'bleacherS', 'courtside', 'loose']);
       if (f === 'count') return rot(['garden', 'benchChat', 'garden', 'gardenChat']).concat(['benchChat', 'loose']);
@@ -293,7 +309,7 @@ export class Ambient {
       if (vid === 'bars*') { // visit someone standing at their bars
         for (const c of this.g.map.cells) {
           const v = this.venues.get(`bars${c.id}`);
-          if (!v || c.id === p.cell || v.slots.length < 3 || !v.used[0] || v.used[2]) continue;
+          if (!v || c.id === p.cell || c.block !== this.g.map.cells[(p.cell || 1) - 1]?.block || v.slots.length < 3 || !v.used[0] || v.used[2]) continue;
           return this.take(p, v, 2);
         }
         continue;
@@ -327,8 +343,9 @@ export class Ambient {
   private busy(p: Person) {
     const g = this.g, uw = g.uw;
     if (!uw) return true;
-    return p.hidden || p.hostile || p.ko > 0 || p.sleeping || uw.solitary.has(p.id) || uw.approach?.pid === p.id || uw.drop?.runner === p
-      || !!(uw.brawl && !uw.brawl.over && uw.brawl.foe.has(p.id)) || g.scene.owns(p) || p.talkCd > 0;
+    return p.hidden || p.hostile || p.ko > 0 || p.sleeping || uw.solitary.has(p.id) || uw.approach?.pid === p.id || uw.drop?.runner === p || uw.held(p)
+      || !!(uw.brawl && !uw.brawl.over && uw.brawl.foe.has(p.id)) || g.scene.owns(p) || p.talkCd > 0
+      || !!g.hoops?.owns(p) || !!g.peck?.leash(p); // the player's court game / a wolf or punk on a leash (hoops.ts, pecking.ts)
   }
   private speed(p: Person, fast: boolean) {
     if (this.inBrawl(p)) return;
@@ -363,7 +380,7 @@ export class Ambient {
       const c = g.map.cells[p.cell - 1];
       const seen = Math.abs(p.x - pl.x) < 900 && Math.abs(p.y - pl.y) < 560;
       if (!seen) { p.x = (c.x + 1 + (p.id % 2)) * TILE + 16; p.y = (c.y + 1) * TILE + 16; p.path = []; continue; }
-      for (const d of [c.door, g.map.doors.find((d) => d.tag === 'blockgate')]) {
+      for (const d of g.pop ? g.pop.homeDoors(p) : [c.door, g.map.doors.find((d) => d.tag === 'blockgate')]) {
         if (!d || !d.locked || (d.forcedOpen ?? 0) > 0) continue;
         const near = Math.abs(p.x - (d.x * TILE + 16)) < 40 && Math.abs(p.y - (d.y * TILE + 16)) < 48;
         const playerNear = Math.abs(pl.x - (d.x * TILE + 16)) < 72 && Math.abs(pl.y - (d.y * TILE + 16)) < 72;
@@ -573,9 +590,9 @@ export class Ambient {
     const g = this.g, m = g.map, tx = Math.floor(gd.x / TILE), ty = Math.floor(gd.y / TILE), room = g.roomOf(gd)?.id;
     const night = g.isLockdown();
     // night round: stop at a cell, put the torch through the bars, have a word
-    if (night && room === 'cellblock' && g.rng.chance(0.4)) {
+    if (night && (room === 'cellblock' || room === 'cellblockB') && g.rng.chance(0.4)) {
       const c = m.cells.find((c) => Math.abs(c.door.x - tx) <= 1 && Math.abs(c.door.y - ty) <= 3);
-      if (c) { const sy = c.door.y === 14 ? 15 : 17; return this.begin(gd, s, 'bars', 2.4, c.door.x, sy, Math.atan2((c.door.y - sy), 0)); }
+      if (c) { const sy = c.top ? c.door.y + 1 : c.door.y - 1; return this.begin(gd, s, 'bars', 2.4, c.door.x, sy, Math.atan2((c.door.y - sy), 0)); }
     }
     // try a locked staff door on the way past
     if (g.rng.chance(0.25)) {

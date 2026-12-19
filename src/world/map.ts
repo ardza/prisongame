@@ -1,7 +1,11 @@
 // Greywater Penitentiary — world layout.
 export const TILE = 32;
 export const MAP_W = 96;
-export const MAP_H = 80;
+export const MAP_H = 98; // was 80: the island grew south for Cell Block B (y 65..77) — every older tile keeps its coordinates
+/** Outer perimeter wall (inclusive tile rect). Anything outside it counts as escaped. */
+export const PERIM = { x0: 8, y0: 7, x1: 87, y1: 82 };
+/** How far everything south of the old perimeter (roads, dock, ferry, shore rocks) moved down. */
+export const SOUTH_SHIFT = 16;
 
 export enum T {
   WATER, SAND, GRASS, DIRT, ASPHALT, CONCRETE, TILEFLOOR, WOOD, CARPET, LINO, CELLFLOOR,
@@ -56,7 +60,7 @@ export class WorldMap {
   decos: Deco[] = [];
   wallDecos: WallDeco[] = [];
   objGrid: (Obj | null)[] = new Array(MAP_W * MAP_H).fill(null);
-  cells: { id: number; x: number; y: number; w: number; h: number; door: Door; bed: { x: number; y: number } }[] = [];
+  cells: { id: number; x: number; y: number; w: number; h: number; door: Door; bed: { x: number; y: number }; block: 'A' | 'B'; top: boolean }[] = [];
   spots: Record<string, { x: number; y: number }[]> = {};
   digSpot = { x: 0, y: 0 };
   private nid = 1;
@@ -258,7 +262,7 @@ W('camera', 53, 42);
     D('bush', 23, 61); D('bush', 82, 43); D('bush', 23, 43.2); D('bush', 74, 61);
 
     // ── No man's land: gravel dead-zone inside the perimeter ──
-    D('gravel', 9, 8, 78, 1); D('gravel', 9, 65, 78, 1); D('gravel', 9, 9, 1, 56); D('gravel', 86, 9, 1, 56);
+    D('gravel', 9, 8, 78, 1); D('gravel', 9, PERIM.y1 - 1, 78, 1); D('gravel', 9, 9, 1, PERIM.y1 - 10); D('gravel', 86, 9, 1, PERIM.y1 - 10);
 
     // ── Loading bay ──
     D('hatch', 15.5, 43, 4, 0.9, { color: PAINT }); D('rect', 10.6, 44.6, 6, 4, { color: WHITE });
@@ -267,21 +271,21 @@ W('camera', 53, 42);
     D('pallet', 19, 52); D('pallet', 20, 52); D('boxes', 20, 51); D('drum', 10, 53); D('drum', 11, 53.2); D('cone', 18, 46); D('cone', 18, 47.8);
 
     // ── Main gate & roads outside ──
-    D('booth', 88, 31); D('lamp', 89, 32); D('lamp', 73, 71); D('lamp', 4, 45);
-    D('line', 0, 0, 0, 0, { pts: [91, 35.2, 91, 71.8], color: '#d6b54c', size: 1.6, dash: true });
-    D('line', 0, 0, 0, 0, { pts: [70.2, 73, 89.8, 73], color: '#d6b54c', size: 1.6, dash: true });
-    D('line', 0, 0, 0, 0, { pts: [3, 48.2, 3, 73.8], color: '#d6b54c', size: 1.6, dash: true });
-    D('line', 0, 0, 0, 0, { pts: [4.2, 75, 69.8, 75], color: '#d6b54c', size: 1.6, dash: true });
+    D('booth', 88, 31); D('lamp', 89, 32); D('lamp', 73, 71 + SOUTH_SHIFT); D('lamp', 4, 45);
+    D('line', 0, 0, 0, 0, { pts: [91, 35.2, 91, 71.8 + SOUTH_SHIFT], color: '#d6b54c', size: 1.6, dash: true });
+    D('line', 0, 0, 0, 0, { pts: [70.2, 73 + SOUTH_SHIFT, 89.8, 73 + SOUTH_SHIFT], color: '#d6b54c', size: 1.6, dash: true });
+    D('line', 0, 0, 0, 0, { pts: [3, 48.2, 3, 73.8 + SOUTH_SHIFT], color: '#d6b54c', size: 1.6, dash: true });
+    D('line', 0, 0, 0, 0, { pts: [4.2, 75 + SOUTH_SHIFT, 69.8, 75 + SOUTH_SHIFT], color: '#d6b54c', size: 1.6, dash: true });
     D('hatch', 84, 33, 0.6, 2, { color: PAINT });
     // ── Dock ──
-    D('bollard', 77, 74.3); D('bollard', 77, 78.4); D('rope', 76, 76.6, 1, 1); D('boxes', 70, 78); D('crates2', 70, 76); D('buoy', 75, 79);
+    { const S = SOUTH_SHIFT; D('bollard', 77, 74.3 + S); D('bollard', 77, 78.4 + S); D('rope', 76, 76.6 + S, 1, 1); D('boxes', 70, 78 + S); D('crates2', 70, 76 + S); D('buoy', 75, 79 + S); }
 
     // ── Trees, bushes and stones on the island outside the walls ──
     const rng = (i: number) => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
     const nearRoad = (x: number, y: number) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const t = this.get(x + i, y + j); if (t === T.ROAD || t === T.DOCK) return true; } return false; };
     let n = 0;
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-      if (x >= 6 && x <= 89 && y >= 5 && y <= 68) continue;
+      if (x >= 6 && x <= 89 && y >= 5 && y <= PERIM.y1 + 2) continue;
       if (this.get(x, y) !== T.GRASS || nearRoad(x, y)) continue;
       const r = rng(x * 97 + y * 13);
       if (r < 0.14) { this.deco('tree', x, y, 1, 1, { seed: n++ }); }
@@ -290,34 +294,115 @@ W('camera', 53, 42);
     }
   }
 
+
+  /** Cell Block B (2025 expansion): a second two-tier block south of the yard, same build as Block A.
+   *  Walls x 34..75, y 65..77; 14 cells (ids 12..25), gate on the north wall at (57,65), reached from
+   *  the yard through the "Block B walk" (fence gate at (57,62)). Gate and walk lock with the cells. */
+  private buildBlockB() {
+    const BX = 34, BY = 65, GATE = 4;
+    this.room('cellblockB', 'Cell Block B', BX, BY, BX + 41, BY + 12, T.CONCRETE, { lightColor: '#ffe9b8' });
+    for (let row = 0; row < 2; row++) {
+      const top = row === 0;
+      const y0 = top ? BY + 1 : BY + 9, y1 = y0 + 2, barY = top ? BY + 4 : BY + 8;
+      for (let i = 0; i < 8; i++) {
+        const cx = BX + 1 + i * 5;
+        for (let y = y0; y <= y1; y++) this.set(cx + 4, y, T.WALL);
+        if (i === GATE) continue; // top: gate vestibule · bottom: block officer's station
+        for (let x = cx; x < cx + 4; x++) this.set(x, barY, T.BARS);
+        this.fill(cx, y0, 4, 3, T.CELLFLOOR);
+        const id = this.cells.length + 1;
+        const d = this.door(cx + 1, barY, 'cell', true, { barred: true, label: `Cell ${id}` });
+        this.set(cx + 1, barY, T.CELLFLOOR);
+        const bedY = top ? y0 : y1;
+        this.obj('bunk', cx, top ? y0 : y1 - 1, 1, 2, true, { tag: `cell${id}` });
+        this.obj('toilet', cx + 3, top ? y0 : y1, 1, 1, true, { tag: `cell${id}` });
+        this.obj('desk', cx + 3, top ? y0 + 2 : y1 - 2, 1, 1, true, { tag: `cell${id}`, label: 'Cell desk' });
+        this.spot(`cell${id}`, cx + 1, y0 + 1);
+        this.cells.push({ id, x: cx, y: y0, w: 4, h: 3, door: d, bed: { x: cx + 1, y: bedY }, block: 'B', top });
+        this.rooms.push({ id: `cell${id}`, name: `Cell ${id}`, x: cx, y: y0, w: 4, h: 3, floor: T.CELLFLOOR, indoor: true, lightColor: '#ffd58a' });
+        this.light(cx + 2, y0 + 1.5, 3, '#ffd58a', 0.8, { room: `cell${id}`, kind: 'ceiling' });
+      }
+    }
+    const cy = BY + 6; // corridor centre row (70..72)
+    for (let x = BX + 3; x < BX + 41; x += 6) this.light(x, cy + 0.5, 5, '#ffe9b8', 0.95, { room: 'cellblockB', kind: 'ceiling' });
+    this.light(57, BY + 2, 4, '#ffe9b8', 0.9, { room: 'cellblockB', kind: 'ceiling' });
+    this.light(57, BY + 10, 4, '#ffe9b8', 0.9, { room: 'cellblockB', kind: 'ceiling' });
+    this.obj('tv', BX + 40, cy - 1, 1, 1, true, { label: 'Block TV' });
+    this.obj('desk', 55, BY + 10, 2, 1, true, { label: 'Block B officer\'s desk', tag: 'deskB' });
+    this.obj('cabinet', 58, BY + 9, 1, 2, true, { label: 'Count board' });
+    for (let x = BX + 2; x < BX + 40; x += 3) this.spot('blockFloorB', x, cy);
+    this.spot('postB', 56, BY + 9);
+    this.door(57, BY, 'cell', true, { label: 'Block B gate', barred: true, tag: 'blockgateB' });
+    // the walk: a fenced lane from the yard's south fence to the block gate
+    this.fill(56, 63, 3, 2, T.CONCRETE);
+    for (const y of [63, 64]) { this.set(55, y, T.FENCE); this.set(59, y, T.FENCE); }
+    this.outdoorZone('bwalk', 'Block B Walk', 56, 63, 3, 2);
+    this.door(57, 62, 'cell', true, { label: 'Block B walk', tag: 'bwalkgate' });
+    // floodlights around the new block
+    for (const [x, y] of [[31, 70], [79, 70], [45, 79], [68, 79], [20, 74]]) {
+      this.obj('lamppost', x, y, 1, 1, true);
+      this.light(x + 0.5, y + 0.5, 7, '#ffefc4', 1, { kind: 'flood' });
+    }
+  }
+
+  private decorateBlockB() {
+    const D = (k: string, x: number, y: number, w = 1, h = 1, e: Partial<Deco> = {}) => this.deco(k, x, y, w, h, e);
+    const W = (k: string, x: number, y: number, w = 1, e: Partial<WallDeco> = {}) => this.wdeco(k, x, y, w, e);
+    const PAINT = '#d9b44a', WHITE = '#e6e1d3';
+    for (const c of this.cells) {
+      if (c.block !== 'B') continue;
+      if (c.top) { W('poster', c.x + 1, 65, 1, { seed: c.id * 13 }); if (c.id % 2) W('calendar', c.x + 2, 65); else W('shelfsmall', c.x + 2, 65, 1, { seed: c.id }); }
+      if (c.top) D('footlocker', c.x + 2, c.y, 1, 1, { seed: c.id }); else D('footlocker', c.x + 2, c.y + 2, 1, 1, { seed: c.id });
+      D('stain', c.x + 1.4 + (c.id % 3) * 0.4, c.y + 1.6, 0.8, 0.6, { seed: c.id * 7 });
+    }
+    for (let i = 0; i < 8; i++) { const x = 39 + i * 5; if (x < 75) { D('pillar', x, 69); D('pillar', x, 73); } }
+    D('pillar', 54, 69); D('pillar', 59, 69); D('pillar', 54, 73); D('pillar', 59, 73);
+    D('line', 0, 0, 0, 0, { pts: [35.1, 70.12, 74.9, 70.12], color: PAINT, size: 2.2 });
+    D('line', 0, 0, 0, 0, { pts: [35.1, 72.88, 74.9, 72.88], color: PAINT, size: 2.2 });
+    D('text', 57, 67.6, 0, 0, { text: 'BLOCK B', color: WHITE, size: 11 });
+    D('hatch', 55.5, 66, 3, 0.75, { color: PAINT });
+    D('rect', 55.1, 74.1, 3.8, 2.8, { color: 'rgba(40,50,70,0.10)' });
+    D('crack', 42.5, 71.2, 2, 1, { seed: 14 }); D('stain', 64, 71.3, 1.4, 0.8, { seed: 19 }); D('puddle', 48.6, 71.4, 1.2, 0.6, { seed: 13 });
+    D('floordrain', 61.5, 71.5); D('cardcrate', 37, 71); D('trash', 72, 72);
+    W('board', 56, 77, 2, { text: 'BLOCK B ROSTER' }); W('clock', 58, 77); W('camera', 55, 65); W('vent', 66, 77); W('pipes', 46, 77);
+    D('text', 57, 76.2, 0, 0, { text: 'COUNT 06:00 · 21:30', color: WHITE, size: 6 });
+    W('tag', 69, 77, 1, { text: 'DB', color: '#e8812c' }); W('tag', 39, 77, 1, { text: '||||', color: '#3e5b3a' });
+    // the walk
+    D('text', 57.5, 63.9, 0, 0, { text: 'B', color: PAINT, size: 12 });
+    D('hatch', 56, 62.3, 3, 0.5, { color: PAINT });
+    // nml dressing behind the block
+    D('gravel', 34, 78, 42, 1);
+  }
+
   build() {
     this.fill(0, 0, MAP_W, MAP_H, T.WATER);
     // --- island ---
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-      const nx = (x - 48) / 49, ny = (y - 38) / 40;
+      const nx = (x - 48) / 49, ny = (y - 38) / (y > 38 ? 40 + SOUTH_SHIFT : 40); // the south half stretched for Block B
       const wob = Math.sin(x * 0.37) * 0.03 + Math.cos(y * 0.41) * 0.03 + Math.sin((x + y) * 0.17) * 0.025;
       const d = Math.pow(Math.abs(nx), 4) + Math.pow(Math.abs(ny), 4);
       if (d < 0.86 + wob) this.set(x, y, T.GRASS);
       else if (d < 1.0 + wob) this.set(x, y, T.SAND);
     }
     // rocks dotted along the shore
-    const rocks = [[3, 20], [4, 21], [91, 15], [92, 16], [90, 60], [5, 62], [6, 63], [30, 73], [60, 74], [88, 70]];
+    const rocks = [[3, 20], [4, 21], [91, 15], [92, 16], [90, 60], [5, 62], [6, 63], [30, 73 + SOUTH_SHIFT], [60, 74 + SOUTH_SHIFT], [88, 70 + SOUTH_SHIFT]];
     for (const [x, y] of rocks) this.set(x, y, T.ROCK);
 
-    // --- perimeter wall (8..87, 7..66) ---
-    this.rect(8, 7, 80, 60, T.PERIMETER);
-    this.fill(9, 8, 78, 58, T.GRASS);
-    this.outdoorZone('nml', 'No Man\'s Land', 9, 8, 78, 58, true);
+    // --- perimeter wall (8..87, 7..82; the south wall moved from y 66 to 82 for Block B) ---
+    this.rect(PERIM.x0, PERIM.y0, PERIM.x1 - PERIM.x0 + 1, PERIM.y1 - PERIM.y0 + 1, T.PERIMETER);
+    this.fill(PERIM.x0 + 1, PERIM.y0 + 1, PERIM.x1 - PERIM.x0 - 1, PERIM.y1 - PERIM.y0 - 1, T.GRASS);
+    this.outdoorZone('nml', 'No Man\'s Land', PERIM.x0 + 1, PERIM.y0 + 1, PERIM.x1 - PERIM.x0 - 1, PERIM.y1 - PERIM.y0 - 1, true);
 
     // roads & dock outside
     this.fill(88, 33, 4, 2, T.ROAD);
-    for (let y = 33; y < 72; y++) { this.set(90, y, T.ROAD); this.set(91, y, T.ROAD); }
-    this.fill(70, 72, 22, 2, T.ROAD);
-    this.fill(70, 74, 8, 6, T.DOCK);
+    const S = SOUTH_SHIFT;
+    for (let y = 33; y < 72 + S; y++) { this.set(90, y, T.ROAD); this.set(91, y, T.ROAD); }
+    this.fill(70, 72 + S, 22, 2, T.ROAD);
+    this.fill(70, 74 + S, 8, 6, T.DOCK);
     this.fill(2, 46, 6, 2, T.ROAD);
-    for (let y = 46; y < 75; y++) { this.set(2, y, T.ROAD); this.set(3, y, T.ROAD); }
-    this.fill(2, 74, 68, 2, T.ROAD);
-    this.obj('boat', 78, 76, 4, 2, true, { label: 'Ferry' });
+    for (let y = 46; y < 75 + S; y++) { this.set(2, y, T.ROAD); this.set(3, y, T.ROAD); }
+    this.fill(2, 74 + S, 68, 2, T.ROAD);
+    this.obj('boat', 78, 76 + S, 4, 2, true, { label: 'Ferry' });
     this.outdoorZone('outside', 'Outside the Walls', 0, 0, MAP_W, MAP_H, false);
 
     // --- main building ---
@@ -344,7 +429,7 @@ W('camera', 53, 42);
         this.obj('toilet', cx + 3, top ? y0 : y1, 1, 1, true, { tag: `cell${id}` });
         this.obj('desk', cx + 3, top ? y0 + 2 : y1 - 2, 1, 1, true, { tag: `cell${id}`, label: 'Cell desk' });
         this.spot(`cell${id}`, cx + 1, y0 + 1);
-        this.cells.push({ id, x: cx, y: y0, w: 4, h: 3, door: d, bed: { x: cx + 1, y: bedY } });
+        this.cells.push({ id, x: cx, y: y0, w: 4, h: 3, door: d, bed: { x: cx + 1, y: bedY }, block: 'A', top });
         this.rooms.push({ id: `cell${id}`, name: `Cell ${id}`, x: cx, y: y0, w: 4, h: 3, floor: T.CELLFLOOR, indoor: true, lightColor: '#ffd58a' });
         this.light(cx + 2, y0 + 1.5, 3, '#ffd58a', 0.8, { room: `cell${id}`, kind: 'ceiling' });
       }
@@ -518,6 +603,8 @@ W('camera', 53, 42);
     for (const p of [[45, 49], [47, 53], [66, 50], [70, 52], [30, 52], [50, 57]]) this.spot('yard', p[0], p[1]);
     this.door(40, 62, 'staff', true, { label: 'Yard gate', tag: 'yardgate' });
 
+    this.buildBlockB();
+
     // loading bay (west, inside perimeter)
     this.fill(9, 43, 13, 12, T.ASPHALT);
     this.outdoorZone('loading', 'Loading Bay', 9, 43, 13, 12, true);
@@ -531,6 +618,8 @@ W('camera', 53, 42);
 
     // guard towers
     for (const [x, y] of [[9, 8], [85, 8], [9, 64], [85, 64]]) this.obj('tower', x, y, 2, 2, true, { label: 'Guard tower' });
+    // the two old south-corner towers now stand mid-wall; two new ones hold the new south corners
+    for (const [x, y] of [[9, 80], [85, 80]]) this.obj('tower', x, y, 2, 2, true, { label: 'Guard tower' });
     // floodlights on poles
     for (const [x, y] of [[30, 44], [50, 44], [70, 44], [30, 61], [50, 61], [70, 61], [15, 44], [85, 30], [10, 30], [48, 9], [20, 9], [76, 9], [86, 50]]) {
       this.obj('lamppost', x, y, 1, 1, true);
@@ -538,7 +627,7 @@ W('camera', 53, 42);
     }
     // outside lamps
     this.light(89.5, 34, 5, '#ffd37a', 0.9, { kind: 'lamp' });
-    this.light(73, 73, 6, '#ffd37a', 0.9, { kind: 'lamp' });
+    this.light(73, 73 + SOUTH_SHIFT, 6, '#ffd37a', 0.9, { kind: 'lamp' });
 
     // dig spot: player's cell (cell 3) under the bunk — the old drain beneath
     const pc = this.cells[2];
@@ -555,6 +644,7 @@ W('camera', 53, 42);
       }
     }
     this.decorate();
+    this.decorateBlockB();
     // doors belong to the room below/right of them for lighting purposes
     for (const d of this.doors) {
       const k = d.y * MAP_W + d.x;
