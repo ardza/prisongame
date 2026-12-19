@@ -1,0 +1,393 @@
+import { el, fmtTime, clamp } from '../core/util';
+import type { Game, UIHooks, Notice } from '../game/game';
+import type { Person } from '../game/person';
+import { ITEMS, RECIPES } from '../data/items';
+import { DIALOGUE, DNode, DOpt } from '../data/dialogue';
+import { CHAPTERS, PLANS, DAYS } from '../data/story';
+import { NAMED } from '../data/characters';
+import { drawPortrait } from '../render/people';
+import { itemIcon } from './icons';
+import { MAP_W, MAP_H, T, TILE } from '../world/map';
+import { FLOOR_COLORS } from '../render/textures';
+
+const SHOPS: Record<string, { title: string; items: { id: string; price: number; need?: (g: Game) => boolean }[]; buys?: boolean }> = {
+  wrench: { title: 'Wrench\'s Workshop Stock', items: [
+    { id: 'tape', price: 15 }, { id: 'wire', price: 10 }, { id: 'scrap', price: 12 }, { id: 'coffee', price: 6 },
+    { id: 'file', price: 35, need: (g) => g.relOf('wrench') >= 10 }, { id: 'pliers', price: 40, need: (g) => g.relOf('wrench') >= 15 }] },
+  viktor: { title: 'Viktor\'s Under-the-Counter', buys: true, items: [
+    { id: 'cigs', price: 15 }, { id: 'chocolate', price: 8 }, { id: 'coffee', price: 6 }, { id: 'meds', price: 25 }, { id: 'paint', price: 10 },
+    { id: 'uniform', price: 150, need: (g) => g.relOf('viktor') >= 20 }, { id: 'lockpick', price: 60, need: (g) => g.relOf('viktor') >= 10 }] },
+};
+
+export class HUD implements UIHooks {
+  root: HTMLElement; hud: HTMLElement;
+  clock = el('div', 'clock'); vitals = el('div', 'vitals'); objectives = el('div', 'objectives');
+  hotbar = el('div', 'hotbar'); prompt = el('div', 'prompt hidden'); notes = el('div', 'notes');
+  busyEl = el('div', 'busy hidden'); keys = el('div', 'keys'); heat = el('div', 'heat'); sleepfx = el('div', 'sleepfx hidden', 'Sleeping…');
+  modal: HTMLElement | null = null;
+  game!: Game;
+  onQuit: () => void = () => {};
+  private lastHot = '';
+  private busyTimer = 0;
+  private dlgKeys: ((k: string) => void) | null = null;
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+    this.hud = el('div', 'hud');
+    this.keys.innerHTML = '<b>WASD</b> move · <b>Shift</b> run · <b>E</b> interact · <b>Space</b> punch · <b>1-8</b> use item<br><b>I</b> inventory & crafting · <b>J</b> journal · <b>M</b> map · <b>Esc</b> pause · <b>Wheel</b> zoom';
+    this.hud.append(this.sleepfx, this.clock, this.vitals, this.objectives, this.heat, this.hotbar, this.prompt, this.notes, this.busyEl, this.keys);
+    root.appendChild(this.hud);
+    window.addEventListener('keydown', (e) => { if (this.dlgKeys) this.dlgKeys(e.key); });
+  }
+  destroy() { this.hud.remove(); this.closeModal(); }
+
+  // ───────── per-frame ─────────
+  update(g: Game) {
+    const t = g.time % 1440;
+    const p = g.period;
+    const pct = ((t - p.from) / (p.to - p.from)) * 100;
+    this.clock.innerHTML = `<div class="day">${DAYS[g.day % 7]} · Day ${g.day}</div><div class="time">${fmtTime(t)}</div><div class="period">${p.name}</div><div class="pbar"><i style="width:${pct}%"></i></div><div class="sentence">Release in ${g.sentence} days · ${g.player.job ? 'Job: ' + g.player.job : 'Unemployed'}</div>`;
+    const bar = (n: string, v: number, c: string) => `<div class="bar">${n}<div class="tr"><i style="width:${clamp(v, 0, 100)}%;background:${c}"></i></div><b>${Math.round(v)}</b></div>`;
+    const lowc = (v: number, c: string) => (v < 25 ? '#d4503f' : c);
+    this.vitals.innerHTML = bar('Health', g.player.hp, lowc(g.player.hp, '#c75b5b')) + bar('Hunger', g.needs.hunger, lowc(g.needs.hunger, '#d9a24a')) + bar('Energy', g.needs.energy, lowc(g.needs.energy, '#6fa6c9')) + bar('Hygiene', g.needs.hygiene, lowc(g.needs.hygiene, '#7fbfb0')) + bar('Mood', g.needs.mood, lowc(g.needs.mood, '#b38fd6'))
+      + `<div class="money"><span>$${g.money}</span><span class="stats">STR ${Math.floor(g.stats.str)} · FIT ${Math.floor(g.stats.fit)} · INT ${Math.floor(g.stats.int)} · CHA ${Math.floor(g.stats.cha)}</span></div>`;
+    this.heat.innerHTML = g.heat > 1 ? `<span style="color:${g.heat > 50 ? '#d4503f' : '#e0a43a'}">Guard heat</span><div class="tr"><i style="width:${g.heat}%"></i></div>` : '';
+    // objectives
+    const ch = CHAPTERS.find((c) => c.n === g.flags.ch)!;
+    let oh = `<div class="ch">Chapter ${ch.n}</div><div class="cht">${ch.title}</div>`;
+    for (const o of ch.objectives) {
+      if (o.hidden && o.hidden(g)) continue;
+      const done = o.done(g);
+      const txt = typeof o.text === 'function' ? o.text(g) : o.text;
+      oh += `<div class="obj ${done ? 'done' : ''} ${o.optional ? 'opt' : ''}">${txt}</div>`;
+    }
+    if (g.flags.ch === 5 && g.flags.letter_given) oh += `<div class="obj">Day ${g.flags.letter_day + 2}, 20:00 — word from the mainland</div>`;
+    if (g.flags.ch === 1 && g.day === 1) oh += `<div class="obj opt">Tip: you can also just serve your time — good behaviour shortens your sentence.</div>`;
+    if (this.objectives.innerHTML !== oh) this.objectives.innerHTML = oh;
+    // hotbar
+    const key = g.inv.join(',') + g.disguised;
+    if (key !== this.lastHot) {
+      this.lastHot = key;
+      this.hotbar.innerHTML = '';
+      g.inv.forEach((id, i) => {
+        const s = el('div', 'slot' + (id && ITEMS[id].contraband ? ' contra' : '') + (id === 'uniform' && g.disguised ? ' worn' : ''));
+        s.innerHTML = `<span class="k">${i + 1}</span>` + (id ? `<img src="${itemIcon(id)}" title="${ITEMS[id].name}">` : '');
+        this.hotbar.appendChild(s);
+      });
+    }
+    // prompt
+    const it = g.computeInteract();
+    if (it && !this.modal) { this.prompt.classList.remove('hidden'); this.prompt.innerHTML = `<kbd>E</kbd>${it.label}`; }
+    else this.prompt.classList.add('hidden');
+    this.sleepfx.classList.toggle('hidden', !g.player.sleeping);
+  }
+
+  // ───────── hooks ─────────
+  notify(msg: string, kind: Notice = 'info') {
+    const n = el('div', `note ${kind}`, msg);
+    this.notes.appendChild(n);
+    while (this.notes.children.length > 6) this.notes.firstChild!.remove();
+    setTimeout(() => n.classList.add('fade'), 5200);
+    setTimeout(() => n.remove(), 6000);
+  }
+
+  busy(label: string, secs: number, done: () => void) {
+    this.busyEl.classList.remove('hidden');
+    const start = performance.now();
+    const tick = () => {
+      const f = (performance.now() - start) / (secs * 1000);
+      this.busyEl.innerHTML = `${label}<div class="tr"><i style="width:${Math.min(100, f * 100)}%"></i></div>`;
+      if (f >= 1) { this.busyEl.classList.add('hidden'); done(); return; }
+      if (this.game.paused || this.game.inMenu) { this.busyEl.classList.add('hidden'); this.game.busyT = 0; this.game.warp = 1; return; }
+      this.busyTimer = requestAnimationFrame(tick);
+    };
+    cancelAnimationFrame(this.busyTimer);
+    tick();
+  }
+
+  onClose: () => void = () => {};
+  closeModal() { if (this.modal) { this.modal.remove(); this.modal = null; this.onClose(); } this.dlgKeys = null; if (this.game) this.game.inMenu = false; }
+  private openModal(node: HTMLElement, back = true) {
+    this.closeModal();
+    const wrap = back ? el('div', 'modal-back') : el('div', '');
+    if (!back) wrap.style.cssText = 'position:absolute;inset:0;';
+    wrap.appendChild(node);
+    if (back) wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) this.closeModal(); });
+    this.root.appendChild(wrap);
+    this.modal = wrap; this.game.inMenu = true;
+    return wrap;
+  }
+
+  // ───────── dialogue ─────────
+  dialogue(g: Game, npc: Person, treeKey: string | null) {
+    const box = el('div', 'dlg');
+    const pc = document.createElement('canvas'); pc.width = 340; pc.height = 340;
+    const body = el('div', 'body');
+    box.append(pc, body);
+    const wrap = this.openModal(box, false);
+    wrap.style.background = 'linear-gradient(transparent 50%, rgba(0,0,0,.55))';
+    const named = NAMED.find((n) => n.key === npc.key);
+    const title = named ? named.title : npc.kind === 'guard' ? 'Corrections Officer' : npc.kind === 'inmate' ? `Inmate #${npc.ap.number || ''}` : '';
+    const nm = npc.nick ? `${npc.name.split(' ')[0]} "${npc.nick}" ${npc.name.split(' ').slice(1).join(' ')}` : npc.name;
+    const show = (node: DNode) => {
+      node.do?.(g);
+      drawPortrait(pc.getContext('2d')!, npc.ap, 340, node.mood || 'neutral');
+      const text = typeof node.text === 'function' ? node.text(g) : node.text;
+      body.innerHTML = `<div class="who">${nm}<small>${title}</small></div>`;
+      const tx = el('div', 'txt'); body.appendChild(tx);
+      let i = 0; const typer = setInterval(() => { i += 2; tx.textContent = text.slice(0, i); if (i >= text.length) clearInterval(typer); }, 12);
+      tx.onclick = () => { i = text.length; tx.textContent = text; clearInterval(typer); };
+      const opts = el('div', 'opts'); body.appendChild(opts);
+      const list = (node.options || [{ text: 'Leave.', next: null }]).filter((o) => !o.if || o.if(g));
+      const choose = (o: DOpt) => {
+        clearInterval(typer);
+        o.do?.(g);
+        let next = o.next;
+        if (o.check) { const v = g.stats[o.check.stat]; const pass = v + Math.random() * 20 >= o.check.dc; next = pass ? o.check.pass : o.check.fail; if (o.check.stat === 'cha') g.trainCha(pass ? 1 : 0.5); }
+        if (!next || !tree) { this.closeModal(); return; }
+        show(tree.nodes[next]);
+      };
+      list.forEach((o, k) => {
+        const b = el('button', 'opt');
+        const label = typeof o.text === 'function' ? o.text(g) : o.text;
+        b.innerHTML = `<b>${k + 1}</b>${label}${o.check ? `<span class="chk">[${o.check.stat.toUpperCase()} check]</span>` : ''}`;
+        b.onclick = () => choose(o);
+        opts.appendChild(b);
+      });
+      this.dlgKeys = (key) => { const n = parseInt(key); if (n >= 1 && n <= list.length) choose(list[n - 1]); if (key === 'Escape') this.closeModal(); };
+    };
+    const tree = treeKey ? DIALOGUE[treeKey] : null;
+    if (tree) show(tree.nodes[tree.start(g)]);
+    else show({ text: g.generic(npc), mood: npc.kind === 'guard' ? 'angry' : 'neutral', options: [{ text: 'Leave.', next: null }] });
+  }
+
+  // ───────── cards / chapter / ending ─────────
+  card(title: string, lines: string[], onDone?: () => void) {
+    const c = el('div', 'card');
+    c.innerHTML = `<h1>${title}</h1>` + lines.map((l, i) => `<p style="animation-delay:${0.3 + i * 1.1}s">${l}</p>`).join('') + '<div class="cont">Click to continue</div>';
+    const wrap = this.openModal(c, false);
+    const done = () => { if (this.modal === wrap) this.closeModal(); onDone?.(); };
+    setTimeout(() => c.addEventListener('click', done), 600);
+    this.dlgKeys = (k) => { if (k === 'Enter' || k === ' ' || k === 'e') done(); };
+  }
+  chapter(n: number, title: string, subtitle: string) {
+    const c = el('div', 'chapter', `<div class="n">Chapter ${['', 'One', 'Two', 'Three', 'Four', 'Five'][n]}</div><div class="t">${title}</div><div class="s">${subtitle}</div>`);
+    this.root.appendChild(c);
+    setTimeout(() => c.remove(), 4700);
+    this.game.autosave();
+  }
+  ending(g: Game, id: string) {
+    const e = g.endingData(id);
+    const c = el('div', 'ending');
+    const paras = e.text(g).filter(Boolean);
+    c.innerHTML = `<div class="in"><div class="lbl">${['timeserved', 'daylight'].includes(id) ? 'Released' : 'Escaped'}</div><h1>${e.title}</h1>${paras.map((p, i) => `<p style="animation-delay:${0.5 + i * 1.4}s">${p}</p>`).join('')}
+      <div class="tally"><div><b>${g.day}</b>Days inside</div><div><b>${g.infractions}</b>Infractions</div><div><b>$${g.money}</b>Commissary</div><div><b>${Object.values(g.rels).filter((v) => v >= 25).length}</b>Real friends</div></div>
+      <button class="btn primary" id="endbtn">Return to Main Menu</button></div>`;
+    this.closeModal();
+    this.root.appendChild(c);
+    c.querySelector('#endbtn')!.addEventListener('click', () => { c.remove(); this.onQuit(); });
+  }
+  choice(title: string, options: { text: string; do: () => void }[]) {
+    const p = el('div', 'panel'); p.style.minWidth = '320px';
+    p.appendChild(el('h2', '', title));
+    for (const o of options) { const b = el('button', 'btn', o.text); b.style.cssText = 'display:block;width:100%;margin:6px 0'; b.onclick = () => { this.closeModal(); o.do(); }; p.appendChild(b); }
+    this.openModal(p);
+  }
+
+  // ───────── shop / stash ─────────
+  shop(g: Game, key: string) {
+    const s = SHOPS[key];
+    const p = el('div', 'panel big'); p.style.height = 'auto'; p.style.maxHeight = '86vh'; p.style.width = 'min(720px,94vw)';
+    const render = () => {
+      p.innerHTML = `<button class="close-x">✕</button><h2>${s.title}</h2><div class="cr-sub">You have <b style="color:var(--amber)">$${g.money}</b></div>`;
+      p.querySelector('.close-x')!.addEventListener('click', () => this.closeModal());
+      const c = el('div', 'content');
+      c.appendChild(el('h3', '', 'Buy'));
+      for (const it of s.items) {
+        const d = ITEMS[it.id];
+        const locked = it.need && !it.need(g);
+        const price = Math.round(it.price * (g.profile.backstory === 'grifter' ? 0.85 : 1));
+        const row = el('div', 'shop-row');
+        row.innerHTML = `<img src="${itemIcon(it.id)}"><div><b>${d.name}</b>${d.contraband ? ' <span style="color:var(--red);font-size:12px">CONTRABAND</span>' : ''}<div class="desc" style="min-height:0">${locked ? 'Not yet. Get to know them better.' : d.desc}</div></div><span class="price">$${price}</span>`;
+        const b = el('button', 'btn', 'Buy') as HTMLButtonElement; b.disabled = !!locked || g.money < price;
+        b.onclick = () => { if (g.give(it.id)) { g.money -= price; g.addRel(key, 1); render(); } };
+        row.appendChild(b); c.appendChild(row);
+      }
+      if (s.buys) {
+        c.appendChild(el('h3', '', 'Sell'));
+        g.inv.forEach((id, i) => {
+          if (!id || ITEMS[id].story || ITEMS[id].value < 3) return;
+          const v = Math.floor(ITEMS[id].value / 2);
+          const row = el('div', 'shop-row');
+          row.innerHTML = `<img src="${itemIcon(id)}"><div><b>${ITEMS[id].name}</b></div><span class="price">$${v}</span>`;
+          const b = el('button', 'btn', 'Sell'); b.onclick = () => { g.inv[i] = null; g.money += v; render(); };
+          row.appendChild(b); c.appendChild(row);
+        });
+      }
+      p.appendChild(c);
+    };
+    render();
+    this.openModal(p);
+  }
+
+  stash(g: Game) {
+    const p = el('div', 'panel'); p.style.width = 'min(760px,94vw)';
+    const render = () => {
+      p.innerHTML = '<button class="close-x">✕</button><h2>Your Cell Desk</h2><div class="cr-sub">Click an item to move it. Shakedowns check this desk — a Fake Floor Panel kept here hides your tunnel.</div>';
+      p.querySelector('.close-x')!.addEventListener('click', () => this.closeModal());
+      const two = el('div', 'two');
+      const a = el('div'), b = el('div');
+      a.appendChild(el('h3', '', 'Pockets')); b.appendChild(el('h3', '', `Desk (${g.stash.length}/12)`));
+      const ga = el('div', 'inv-grid'), gb = el('div', 'inv-grid');
+      g.inv.forEach((id, i) => { const s = el('div', 'slot' + (id && ITEMS[id].contraband ? ' contra' : '')); if (id) { s.innerHTML = `<img src="${itemIcon(id)}" title="${ITEMS[id].name}">`; s.onclick = () => { if (g.stash.length >= 12) return; g.stash.push(id); g.inv[i] = null; render(); }; } ga.appendChild(s); });
+      for (let i = 0; i < 12; i++) { const id = g.stash[i]; const s = el('div', 'slot' + (id && ITEMS[id].contraband ? ' contra' : '')); if (id) { s.innerHTML = `<img src="${itemIcon(id)}" title="${ITEMS[id].name}">`; s.onclick = () => { const k = g.inv.indexOf(null); if (k < 0) return; g.inv[k] = id; g.stash.splice(i, 1); render(); }; } gb.appendChild(s); }
+      a.appendChild(ga); b.appendChild(gb); two.append(a, b); p.appendChild(two);
+    };
+    render();
+    this.openModal(p);
+  }
+
+  // ───────── inventory & crafting ─────────
+  craft(g: Game, bench: boolean) { this.inventory(g, bench); }
+  inventory(g: Game, bench = false) {
+    const p = el('div', 'panel big');
+    let sel: string | null = null;
+    const render = () => {
+      p.innerHTML = `<button class="close-x">✕</button><h2>Inventory & Crafting ${bench ? '<span style="color:var(--amber);font-size:14px">· at workbench</span>' : ''}</h2>`;
+      p.querySelector('.close-x')!.addEventListener('click', () => this.closeModal());
+      const two = el('div', 'two content');
+      const a = el('div');
+      a.appendChild(el('h3', '', 'Pockets'));
+      const grid = el('div', 'inv-grid');
+      g.inv.forEach((id, i) => {
+        const s = el('div', 'slot' + (id && ITEMS[id].contraband ? ' contra' : '') + (id === 'uniform' && g.disguised ? ' worn' : ''));
+        s.innerHTML = `<span class="k">${i + 1}</span>` + (id ? `<img src="${itemIcon(id)}">` : '');
+        if (id) s.onclick = () => { sel = id; render(); };
+        grid.appendChild(s);
+      });
+      a.appendChild(grid);
+      const d = el('div', 'desc');
+      if (sel && ITEMS[sel]) {
+        const it = ITEMS[sel];
+        d.innerHTML = `<h3 style="margin-top:16px">${it.name}${it.contraband ? ' <span style="color:var(--red);font-size:12px">· CONTRABAND</span>' : ''}</h3>${it.desc}`;
+        const row = el('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+        const use = el('button', 'btn', sel === 'uniform' ? (g.disguised ? 'Take off' : 'Wear') : 'Use'); use.onclick = () => { const i = g.inv.indexOf(sel); this.closeModal(); g.useSlot(i); };
+        const drop = el('button', 'btn', 'Drop'); drop.onclick = () => { if (ITEMS[sel!].story) return g.notify('You can\'t throw that away.'); if (sel === 'uniform' && g.disguised) g.useSlot(g.inv.indexOf('uniform')); g.take(sel!); sel = null; render(); };
+        row.append(use, drop); d.appendChild(row);
+      } else d.innerHTML = '<p style="margin-top:16px">Select an item. Red dots mark contraband — guards will confiscate it if they frisk you. Stash things in your cell desk.</p>';
+      a.appendChild(d);
+      a.appendChild(el('h3', '', 'Stats'));
+      a.appendChild(el('div', 'desc', `Strength ${Math.floor(g.stats.str)} — lift weights in the yard.<br>Fitness ${Math.floor(g.stats.fit)} — run laps on the yard track.<br>Intellect ${Math.floor(g.stats.int)} — read books, work in the library.<br>Charisma ${Math.floor(g.stats.cha)} — talk to people. Win persuasion checks.`));
+      const b = el('div');
+      b.appendChild(el('h3', '', 'Crafting'));
+      for (const r of RECIPES) {
+        if (r.learned && !g.flags[r.learned]) continue;
+        const why = g.canCraft(r, bench);
+        const row = el('div', 'recipe');
+        const parts: Record<string, number> = {}; r.needs.forEach((n) => (parts[n] = (parts[n] || 0) + 1));
+        row.innerHTML = `<img src="${itemIcon(r.out)}"><div><div class="nm">${ITEMS[r.out].name}</div><div class="parts">${Object.entries(parts).map(([k, v]) => `<span style="color:${g.count(k) >= v ? 'var(--ink)' : 'var(--ink-faint)'}">${v > 1 ? v + '× ' : ''}${ITEMS[k].name}</span>`).join(' + ')}${r.bench ? ' · <i>workbench</i>' : ''}</div>${why ? `<div class="why">${why}</div>` : ''}</div>`;
+        const btn = el('button', 'btn' + (why ? '' : ' primary'), 'Craft') as HTMLButtonElement; btn.disabled = !!why;
+        btn.onclick = () => { this.closeModal(); g.craft(r, bench); };
+        row.appendChild(btn); b.appendChild(row);
+      }
+      b.appendChild(el('div', 'desc', '<i>Crafting contraband in view of a guard will raise the alarm. Some recipes must be taught to you first.</i>'));
+      two.append(a, b); p.appendChild(two);
+    };
+    render();
+    this.openModal(p);
+  }
+
+  // ───────── journal ─────────
+  journal(g: Game, tab = 'story') {
+    const p = el('div', 'panel big');
+    const render = () => {
+      p.innerHTML = '<button class="close-x">✕</button><h2>Journal</h2>';
+      p.querySelector('.close-x')!.addEventListener('click', () => this.closeModal());
+      const tabs = el('div', 'tabs');
+      for (const [k, n] of [['story', 'Story'], ['plans', 'Escape Plans'], ['people', 'People'], ['record', 'Record']]) { const b = el('button', 'tab' + (tab === k ? ' on' : ''), n); b.onclick = () => { tab = k; render(); }; tabs.appendChild(b); }
+      p.appendChild(tabs);
+      const c = el('div', 'content');
+      if (tab === 'story') {
+        for (const ch of CHAPTERS) {
+          if (ch.n > g.flags.ch) break;
+          c.appendChild(el('h3', '', `Chapter ${ch.n} — ${ch.title}`));
+          c.appendChild(el('div', 'desc', `<i style="font-family:var(--type)">${ch.subtitle}</i>`));
+          for (const o of ch.objectives) { if (o.hidden && o.hidden(g)) continue; c.appendChild(el('div', `obj ${o.done(g) ? 'done' : ''}`, typeof o.text === 'function' ? o.text(g) : o.text)).style.textAlign = 'left'; }
+        }
+        c.appendChild(el('h3', '', 'Two roads'));
+        c.appendChild(el('div', 'desc', 'You can escape Greywater — or you can walk out the front door. Good behaviour (both roll calls, a worked shift, no infractions) takes an extra day off your sentence every morning. Nobody will think less of you for doing your time.'));
+      } else if (tab === 'plans') {
+        for (const pl of PLANS) {
+          const known = g.plans.has(pl.id);
+          const d = el('div', 'plan' + (known ? '' : ' locked'));
+          d.innerHTML = known ? `<h4>${pl.name}</h4><ol>${pl.steps.map((s) => `<li>${s}</li>`).join('')}</ol>` : `<h4>??? </h4><div class="hint">${pl.hint}</div>`;
+          c.appendChild(d);
+        }
+        if (g.dig > 0) c.appendChild(el('div', 'desc', `Tunnel progress: <b>${Math.floor(g.dig)}%</b>`));
+      } else if (tab === 'people') {
+        for (const n of NAMED) {
+          const met = n.key === 'jonah' ? g.flags.met_jonah : g.flags[`met_${n.key}`] || g.relOf(n.key) !== 0 || ['rourke', 'brick'].includes(n.key) && g.flags.ch > 1;
+          if (!met) continue;
+          const row = el('div', 'person');
+          const cv = document.createElement('canvas'); cv.width = 168; cv.height = 168; drawPortrait(cv.getContext('2d')!, n.ap, 168);
+          const r = g.relOf(n.key);
+          const info = el('div', '', `<div class="nm">${n.nick ? `"${n.nick}" ` : ''}${n.name}</div><div class="ti">${n.title}</div><p>${n.bio}</p><div class="relbar"><i style="left:50%;width:${Math.abs(r) / 2}%;${r < 0 ? `transform:translateX(-100%);background:var(--red)` : 'background:var(--green)'}"></i></div>`);
+          row.append(cv, info); c.appendChild(row);
+        }
+      } else {
+        c.innerHTML = `<div class="desc" style="font-size:16px;line-height:2">Name: <b>${g.profile.name}</b> · GW-${g.profile.number}<br>Days served: <b>${g.day}</b> · Release in <b>${g.sentence}</b> days<br>Infractions: <b>${g.infractions}</b> · Guard heat: <b>${Math.round(g.heat)}</b><br>Commissary: <b>$${g.money}</b> · Job: <b>${g.player.job || 'none'}</b></div>`;
+      }
+      p.appendChild(c);
+    };
+    render();
+    this.openModal(p);
+  }
+
+  // ───────── map ─────────
+  map(g: Game) {
+    const p = el('div', 'panel big');
+    p.innerHTML = '<button class="close-x">✕</button><h2>Greywater Penitentiary</h2>';
+    p.querySelector('.close-x')!.addEventListener('click', () => this.closeModal());
+    const wrap = el('div', 'mapwrap');
+    const S = Math.max(5, Math.min(9, Math.floor((window.innerHeight * 0.9 - 170) / MAP_H)));
+    const cv = document.createElement('canvas'); cv.width = MAP_W * S * 2; cv.height = MAP_H * S * 2; cv.style.width = `${MAP_W * S}px`; cv.style.height = `${MAP_H * S}px`; cv.style.maxWidth = '100%'; cv.style.maxHeight = '100%'; cv.style.objectFit = 'contain';
+    const c = cv.getContext('2d')!; c.scale(2, 2);
+    const m = g.map;
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+      const t = m.get(x, y);
+      c.fillStyle = t === T.WALL ? '#3c3a36' : t === T.PERIMETER ? '#77756f' : t === T.FENCE ? '#5f676c' : t === T.BARS ? '#5b6167' : t === T.WATER ? '#10222e' : (FLOOR_COLORS[t] || '#666');
+      c.fillRect(x * S, y * S, S, S);
+    }
+    c.font = '600 10px Oswald, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#f2ead8';
+    for (const r of m.rooms) {
+      if (r.id.startsWith('cell') || ['outside', 'nml'].includes(r.id)) continue;
+      if (r.id === 'yardway') continue;
+      c.fillStyle = r.restricted ? '#ff9a8a' : '#f2ead8';
+      c.save(); c.translate((r.x + r.w / 2) * S, (r.y + r.h / 2) * S);
+      const label = r.name.toUpperCase().replace('VISITATION & INTAKE', 'INTAKE').replace('EVIDENCE STORAGE', 'EVIDENCE').replace('WARDEN\'S OFFICE', 'WARDEN');
+      if (r.h > r.w * 1.4 && c.measureText(label).width > r.w * S - 4) c.rotate(-Math.PI / 2);
+      c.font = `600 ${S >= 8 ? 10 : 8}px Oswald, sans-serif`;
+      c.fillText(label, 0, 4); c.restore();
+    }
+    const pc = m.cells[(g.player.cell || 3) - 1];
+    c.strokeStyle = '#e0a43a'; c.lineWidth = 2; c.strokeRect(pc.x * S, pc.y * S, pc.w * S, pc.h * S);
+    c.fillStyle = '#e0a43a'; c.fillText('YOUR CELL', (pc.x + 2) * S, (pc.y - 0.5) * S);
+    c.fillStyle = '#e0a43a'; c.beginPath(); c.arc((g.player.x / TILE) * S, (g.player.y / TILE) * S, 5, 0, 7); c.fill();
+    c.strokeStyle = '#000'; c.lineWidth = 1.5; c.stroke();
+    wrap.appendChild(cv); p.appendChild(wrap);
+    p.appendChild(el('div', 'desc', '<span style="color:#ff9a8a">Red</span> = restricted areas. Being seen there without a disguise draws guards.'));
+    this.openModal(p);
+  }
+
+  // ───────── pause ─────────
+  pause(g: Game, settings: () => void) {
+    const p = el('div', 'panel'); p.style.minWidth = '360px';
+    p.innerHTML = '<h2>Paused</h2>';
+    const add = (t: string, f: () => void, primary = false) => { const b = el('button', 'btn' + (primary ? ' primary' : ''), t); b.style.cssText = 'display:block;width:100%;margin:8px 0'; b.onclick = f; p.appendChild(b); };
+    add('Resume', () => this.closeModal(), true);
+    add('Save game', () => { g.autosave(); this.notify('Game saved.', 'good'); this.closeModal(); });
+    add('Settings', () => { this.closeModal(); settings(); });
+    add('Quit to main menu', () => { g.autosave(); this.closeModal(); this.onQuit(); });
+    this.openModal(p);
+  }
+}
