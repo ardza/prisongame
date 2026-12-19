@@ -1,3 +1,4 @@
+import { drawGuide } from './guidefx';
 import { Game } from '../game/game';
 import { TILE, MAP_W, MAP_H, T, Obj, Door } from '../world/map';
 import { wallFace, capPattern, razorCoil, waveTexture, fenceMesh, faceStyleFor, FaceStyle, RES } from './textures';
@@ -102,6 +103,7 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawOverheads(g);
     fx.drawScreen(ctx, this, g);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); drawGuide(ctx, this, g, dt);
   }
 
   private inView(x: number, y: number, x0: number, x1: number, y0: number, y1: number) { return x >= x0 - 4 && x <= x1 && y >= y0 - 4 && y <= y1; }

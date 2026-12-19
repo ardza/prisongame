@@ -64,7 +64,12 @@ export class HUD implements UIHooks {
       oh += `<div class="obj ${done ? 'done' : ''} ${o.optional ? 'opt' : ''}">${txt}</div>`;
     }
     if (g.flags.ch === 5 && g.flags.letter_given) oh += `<div class="obj">Day ${g.flags.letter_day + 2}, 08:00 — word from the mainland</div>`;
-    if (g.flags.ch === 1 && g.day === 1) oh += `<div class="obj opt">Tip: you can also just serve your time — good behaviour shortens your sentence.</div>`;
+    const tg = g.guide.target;
+    if (tg) oh += `<div class="goal ${tg.kind}"><span>➜ ${tg.label}</span>${tg.hint ? `<small>${tg.hint}</small>` : ''}</div>`;
+    // good-behaviour checklist for today — the slow road out is always on screen
+    const L = g.dayLog, tt = g.time % 1440, ck = (ok: boolean, due: boolean, s: string) => `<i class="${ok ? 'ok' : due ? 'miss' : ''}">${ok ? '✓' : due ? '✗' : '○'} ${s}</i>`;
+    oh += `<div class="today"><b>Good day</b>${ck(L.morning, tt > 395, 'count')}${g.player.job ? ck(L.worked, tt >= 720, 'shift') : ''}${ck(L.clean, !L.clean, 'clean')}${ck(L.evening, false, 'count')}</div>`;
+    if (g.flags.ch === 1 && g.day === 1) oh += `<div class="obj opt">You can also just serve your time — each good day takes 3 days off your sentence.</div>`;
     if (this.objectives.innerHTML !== oh) this.objectives.innerHTML = oh;
     // hotbar
     const key = g.inv.join(',') + g.disguised;
@@ -87,11 +92,16 @@ export class HUD implements UIHooks {
 
   // ───────── hooks ─────────
   notify(msg: string, kind: Notice = 'info') {
-    const n = el('div', `note ${kind}`, msg);
+    const tip = msg.startsWith('Tip: ');
+    const n = el('div', `note ${kind}${tip ? ' tip' : ''}`, tip ? `<b>TIP</b>${msg.slice(5)}` : msg);
+    // the same line twice in a row (e.g. two quick period changes) just refreshes the old one
+    const last = this.notes.lastElementChild as HTMLElement | null;
+    if (last && last.innerHTML === n.innerHTML && !last.classList.contains('fade')) last.remove();
     this.notes.appendChild(n);
     while (this.notes.children.length > 6) this.notes.firstChild!.remove();
-    setTimeout(() => n.classList.add('fade'), 5200);
-    setTimeout(() => n.remove(), 6000);
+    const life = tip ? 11000 : 5200;
+    setTimeout(() => n.classList.add('fade'), life);
+    setTimeout(() => n.remove(), life + 800);
   }
 
   busy(label: string, secs: number, done: () => void) {
@@ -378,6 +388,13 @@ export class HUD implements UIHooks {
     const pc = m.cells[(g.player.cell || 3) - 1];
     c.strokeStyle = '#e0a43a'; c.lineWidth = 2; c.strokeRect(pc.x * S, pc.y * S, pc.w * S, pc.h * S);
     c.fillStyle = '#e0a43a'; c.fillText('YOUR CELL', (pc.x + 2) * S, (pc.y - 0.5) * S);
+    const tg = g.guide.target;
+    if (tg) {
+      const mx = (tg.x / TILE) * S, my = (tg.y / TILE) * S;
+      c.strokeStyle = tg.kind === 'routine' ? '#8fc3e6' : '#e0a43a'; c.lineWidth = 2.5; c.beginPath(); c.arc(mx, my, 9, 0, 7); c.stroke();
+      c.beginPath(); c.arc(mx, my, 3, 0, 7); c.fillStyle = c.strokeStyle; c.fill();
+      c.font = '600 11px Oswald, sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(tg.label, mx, my - 14); c.fillStyle = '#f2ead8'; c.fillText(tg.label, mx, my - 14);
+    }
     c.fillStyle = '#e0a43a'; c.beginPath(); c.arc((g.player.x / TILE) * S, (g.player.y / TILE) * S, 5, 0, 7); c.fill();
     c.strokeStyle = '#000'; c.lineWidth = 1.5; c.stroke();
     wrap.appendChild(cv); p.appendChild(wrap);

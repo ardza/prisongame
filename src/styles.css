@@ -201,3 +201,14 @@ button { font-family: var(--head); cursor: pointer; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 30px; margin: 12px 0; min-width: 420px; }
 .settings-row input[type=range] { width: 200px; accent-color: var(--amber); }
 .credits p { color: var(--ink-dim); line-height: 1.6; max-width: 520px; }
+
+/* onboarding: objective pointer line, good-day checklist, tips */
+.objectives .goal { margin: 10px 0 2px; padding: 6px 0 0; border-top: 1px solid rgba(255,255,255,.08); font-family: var(--head); letter-spacing: .04em; font-size: 14px; color: var(--amber); }
+.objectives .goal.routine { color: #8fc3e6; }
+.objectives .goal small { display: block; font-family: var(--body, inherit); letter-spacing: 0; font-size: 12px; color: var(--ink-dim); margin-top: 2px; }
+.objectives .today { margin-top: 8px; font-size: 12px; color: var(--ink-faint); display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.objectives .today b { font-family: var(--head); font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-dim); }
+.objectives .today i { font-style: normal; }
+.objectives .today i.ok { color: var(--green); } .objectives .today i.miss { color: var(--red); }
+.note.tip { border-color: #8fc3e6; background: rgba(18,28,38,.94); }
+.note.tip b { font-family: var(--head); letter-spacing: .14em; font-size: 11px; color: #8fc3e6; margin-right: 8px; font-weight: 600; }

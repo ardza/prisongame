@@ -12,6 +12,7 @@ import { Cutscene } from './cutscene';
 import { jonahNightScene, ledgerScene, daylightScene, getawayScene } from './scenes';
 import { Underworld } from './underworld';
 import { Ambient } from './ambient';
+import { Guide } from './guide';
 
 export interface Profile { name: string; number: string; backstory: string; ap: Appearance }
 export type Notice = 'info' | 'good' | 'warn' | 'bad';
@@ -37,6 +38,7 @@ export class Game {
   people: Person[] = [];
   player!: Person;
   rng = new RNG(Date.now() & 0xffff);
+  seed = 0;
   day = 1; time = 360 + 5; warp = 1;
   money = 0;
   stats = { str: 10, fit: 10, int: 10, cha: 10 };
@@ -66,8 +68,12 @@ export class Game {
   scene = new Cutscene(this);
   uw!: Underworld;
   amb = new Ambient(this);
+  /** onboarding: objective pointer, first-time tips, roll-call nudges */
+  guide = new Guide(this);
 
   constructor(public profile: Profile, public ui: UIHooks, save?: any) {
+    if (save?.seed) this.rng = new RNG(save.seed); // same generic inmates (names, cells, gangs) as when saved
+    this.seed = this.rng.seed;
     const bs = BACKSTORIES.find((b) => b.id === profile.backstory) || BACKSTORIES[0];
     this.stats = { ...bs.stats }; this.money = bs.money; this.sentence = bs.days;
     this.spawnAll();
@@ -200,7 +206,7 @@ export class Game {
     if (t === 0) this.newDay();
     if (t === 360) this.morning();
     if (t === 120 && this.flags.warned_jonah && !this.flags.jonah_taken && this.day > (this.flags.warn_day || 0)) this.jonahNight();
-    if (t === 480 && this.flags.letter_given && !this.ended && !this.scene.active && this.day >= this.flags.letter_day + 2 && this.flags.letter_clean !== false) this.scene.play(daylightScene(this));
+    if (t === 480 && this.flags.letter_given && !this.ended && !this.scene.active && this.day >= this.flags.letter_day + 2) this.scene.play(daylightScene(this));
     // the warden goes home at night (so his office is empty for a break-in), back at 07:00
     const cw = this.npc('calloway');
     if (cw && !this.scene.owns(cw)) {
@@ -223,6 +229,7 @@ export class Game {
     this.heat = clamp(this.heat - 0.01, 0, 100);
     if (this.player.hp < 100 && !this.player.sleeping) this.player.hp = clamp(this.player.hp + 0.01, 0, 100);
     this.uw.onMinute(t);
+    this.guide.onMinute(t);
   }
 
   private newDay() {
@@ -233,15 +240,25 @@ export class Game {
     this.uw.onMorning();
     // sentence credit
     const good = this.dayLog.morning && this.dayLog.evening && this.dayLog.clean && (!this.player.job || this.dayLog.worked);
-    const credit = this.day > 1 ? 1 + (good ? 1 : 0) : 0;
+    // pacing: a served day counts once; a good day (both counts, shift worked, clean) counts three times
+    const credit = this.day > 1 ? 1 + (good ? 2 : 0) : 0;
     this.sentence = Math.max(0, this.sentence - credit);
-    if (this.day > 1) this.notify(good ? `Good behaviour logged. Sentence: ${this.sentence} days left (−${credit}).` : `Sentence: ${this.sentence} days left.`, good ? 'good' : 'info');
+    if (this.day > 1) this.notify(good ? `Good behaviour logged. Sentence: ${this.sentence} days left (−${credit}).` : `Sentence: ${this.sentence} days left (−1). ${this.goodDayMissing()}`, good ? 'good' : 'info');
+    if (this.day > 1) this.guide.onMorning(good, credit);
     this.dayLog = { morning: false, evening: false, worked: false, clean: true };
     if (this.day > 1) this.shakedown();
     if (this.day === 3 && !this.flags.jonah_bruised) { this.flags.jonah_bruised = true; }
     if (this.sentence <= 0 && !this.ended) { this.end('timeserved'); return; }
     if (this.flags.jonah_night) { this.flags.jonah_night = false; }
     this.autosave();
+  }
+
+  /** why yesterday wasn't a good-behaviour day (read before dayLog resets) */
+  private goodDayMissing() {
+    const d = this.dayLog, miss: string[] = [];
+    if (!d.morning) miss.push('missed the morning count'); if (!d.evening) miss.push('missed the evening count');
+    if (this.player.job && !d.worked) miss.push('skipped your shift'); if (!d.clean) miss.push('got written up');
+    return miss.length ? `No good-behaviour credit: you ${miss.join(', ')}.` : '';
   }
 
   private shakedown() {
@@ -265,7 +282,11 @@ export class Game {
 
   infraction(reason: string, heat: number, silent = false) {
     this.infractions++; this.dayLog.clean = false; this.addHeat(heat);
-    if (this.flags.letter_given) this.flags.letter_clean = false;
+    // after Pell takes the ledger, trouble delays the State Police (it used to cancel the ending outright — a soft-lock)
+    if (this.flags.letter_given && !this.flags[`letter_slip_${this.day}`] && !this.ended) {
+      this.flags[`letter_slip_${this.day}`] = true; this.flags.letter_day = Math.max(this.flags.letter_day + 1, this.day - 1);
+      this.notify('Pell, tight-lipped in the hall: "Rourke is watching you now. I have to wait. Please — stay out of trouble." Word from the mainland is delayed.', 'warn');
+    }
     if (!silent) this.notify(`Infraction: ${reason}. Heat +${heat}.`, 'bad');
   }
 
@@ -289,8 +310,11 @@ export class Game {
   }
 
   // ───────────────────────── doors & collision ─────────────────────────
+  /** staff/admin doors swing shut a moment after a guard walks through — a quick player can slip in behind */
+  private tailgate = new Map<Door, number>();
   canPass(p: Person, d: Door) {
     if (d.forcedOpen && d.forcedOpen > 0) return true;
+    if (p.kind === 'player' && (this.tailgate.get(d) || 0) > 0) return true;
     if (p.kind === 'guard' || p.kind === 'staff') return !(d.lock === 'cell' && d.locked && p.kind === 'staff');
     if (d.tag === 'kitchenDoor' && p.job === 'kitchen' && this.time % 1440 >= 420 && this.time % 1440 < 1140) return true;
     if (!d.locked) return true;
@@ -411,6 +435,12 @@ export class Game {
         if (p.hidden || p.sleeping) continue;
         if (Math.abs(p.x - cx) < 40 && Math.abs(p.y - 4 - cy) < 44 && this.canPass(p, d)) { want = 1; break; }
       }
+      if ((d.lock === 'staff' || d.lock === 'admin') && d.locked) {
+        const tg = Math.max(0, (this.tailgate.get(d) || 0) - dt);
+        const through = this.people.some((p) => (p.kind === 'guard' || p.kind === 'staff') && !p.hidden && Math.abs(p.x - cx) < 20 && Math.abs(p.y - 4 - cy) < 20);
+        this.tailgate.set(d, through ? 1.8 : tg);
+        if (tg > 0 || through) want = Math.max(want, 0.8);
+      }
       d.open += (want - d.open) * Math.min(1, dt * 8);
     }
     // searchlights
@@ -421,6 +451,7 @@ export class Game {
       s.cy = s.y + oy * (4 + Math.cos(s.a * 1.3) * 3) * TILE;
     }
     this.alarm = Math.max(0, this.alarm - dt);
+    this.guide.update(dt);
     this.checkStory();
   }
 
@@ -499,17 +530,24 @@ export class Game {
     const p = this.player;
     if (p.sleeping || p.ko > 0 || this.busyT > 0 || this.scene.active) return (this.lastInteract = null);
     const fx = p.x + Math.cos(p.dir) * 18, fy = p.y - 8 + Math.sin(p.dir) * 18;
-    // people
+    // people — story characters and whoever the objective points at win ties; a station right in
+    // front of you beats a bystander loitering beside it (crowded work spots used to eat every E press)
     let best: Person | null = null, bd = 40;
+    const want = this.guide.target?.who;
     for (const o of this.people) {
-      if (o === p || o.hidden || o.ko > 0) continue;
-      const d = dist(fx, fy, o.x, o.y - 10);
+      if (o === p || o.hidden || o.ko > 0 || o.sleeping) continue; // a sleeping cellmate used to block your own bunk all night
+      const d = dist(fx, fy, o.x, o.y - 10) - (o === want ? 14 : o.key ? 6 : 0);
       if (d < bd) { bd = d; best = o; }
+    }
+    if (best && !best.key && best !== want && bd > 16) {
+      const tx = Math.floor(fx / TILE), ty = Math.floor((fy + 8) / TILE);
+      const o = this.map.objGrid[ty * MAP_W + tx];
+      const it = o && this.objInteract(o);
+      if (it) return (this.lastInteract = it);
     }
     if (best) {
       const who = best;
       const name = who.nick ? `${who.nick}` : who.name;
-      if (who.sleeping) return (this.lastInteract = null);
       return (this.lastInteract = { label: `Talk to ${name}${this.uw.tag(who)}`, fn: () => this.talk(who) });
     }
     // objects & doors around facing tile
@@ -531,11 +569,15 @@ export class Game {
   private doorInteract(d: Door) {
     if (this.canPass(this.player, d)) return null;
     if (d.lock === 'cell' && this.has('lockpick')) return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 3.5, () => { d.forcedOpen = 4; if (this.rng.chance(0.25)) { this.take('lockpick'); this.notify('The lockpick snapped — but the door is open.', 'warn'); } }, true) };
+    if (d.lock === 'staff' && this.has('lockpick')) {
+      if (this.stats.int < 25) return { label: 'Pick the lock (needs INT 25)', fn: () => this.notify('Staff locks are tougher than cell doors. Study more (INT 25) — or wait for a guard to open it and slip through behind.', 'warn') };
+      return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 4.5, () => { d.forcedOpen = 4; if (this.rng.chance(0.3)) { this.take('lockpick'); this.notify('The lockpick snapped — but the door is open.', 'warn'); } }, true) };
+    }
     if (d.lock === 'admin' && this.has('lockpick')) {
       if (this.stats.int < 35) return { label: 'Pick the lock (needs INT 35)', fn: () => this.notify('This lock is beyond you. Study more (INT 35).', 'warn') };
       return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 5, () => { d.forcedOpen = 5; this.flags.entered_office = true; }, true) };
     }
-    return { label: `${d.label || 'Door'} (locked)`, fn: () => this.notify(d.lock === 'yard' ? 'The yard opens at 13:00.' : d.lock === 'cell' ? 'Locked until morning.' : 'Staff only. You\'d need a key.') };
+    return { label: `${d.label || 'Door'} (locked)`, fn: () => this.notify(d.lock === 'yard' ? 'The yard opens at 13:00.' : d.lock === 'cell' ? 'Locked until morning.' : d.lock === 'gate' ? 'The gate. Only a staff key opens it.' : 'Staff only. It swings open when a guard walks through — you could slip in behind one. Or pick it, or copy a key.') };
   }
 
   private objInteract(o: Obj): { label: string; fn: () => void } | null {
@@ -648,13 +690,13 @@ export class Game {
     const pay = { laundry: 6, kitchen: 5, workshop: 7, library: 4 }[job] || 4;
     this.action('Working', 4, () => {
       this.flags[`shifts_${this.day}`] = (this.flags[`shifts_${this.day}`] || 0) + 1;
-      const share = Math.round(pay / 2);
+      const share = pay; // matches what Pell quotes (it used to pay half)
       this.money += share; this.dayLog.worked = true;
       this.needs.energy = clamp(this.needs.energy - 5, 0, 100);
       if (job === 'library') this.stats.int = clamp(this.stats.int + 0.6, 0, 100);
       if (job === 'workshop') this.stats.str = clamp(this.stats.str + 0.3, 0, 100);
       if (job === 'kitchen') this.needs.hunger = clamp(this.needs.hunger + 8, 0, 100);
-      this.notify(`Worked an hour: +$${share}`, 'good');
+      this.notify(`Shift ${this.flags[`shifts_${this.day}`]}/4 done: +$${share}`, 'good');
       const extra: Record<string, string[]> = { laundry: ['bedsheet', 'soap'], workshop: ['scrap', 'tape', 'wire'], kitchen: ['bread', 'coffee', 'apple'], library: ['book', 'cardboard', 'paint'] };
       if (this.rng.chance(0.3)) { const it = this.rng.pick(extra[job]); this.give(it); this.notify(`Pocketed: ${ITEMS[it].name}`); }
     });
@@ -783,10 +825,17 @@ export class Game {
     if (by === this.player) this.addHeat(8);
   }
 
+  /** jump the clock (solitary, infirmary) without losing midnight — day used to stop counting if you were busted at night */
+  private skipTime(mins: number) {
+    const m0 = Math.floor(this.time);
+    this.time += mins; this.lastMinute = Math.floor(this.time) - 1;
+    for (let m = m0 + 1; m <= this.lastMinute; m++) { if (m % 1440 === 0) this.newDay(); if (m % 1440 === 360) this.morning(); }
+  }
+
   private wakeFromKO() {
     const p = this.player;
     p.x = 46 * TILE + 16; p.y = 29 * TILE + 16; p.hp = 60; p.ko = 0;
-    this.time += 180;
+    this.skipTime(180);
     this.notify(this.flags.brick_lost && !this.flags.brick_lost_msg ? 'You wake in the Infirmary. Nurse Okafor: "Brick says you\'re square now. Men are idiots."' : 'You wake up in the Infirmary, three hours later.', 'warn');
     if (this.flags.brick_lost) this.flags.brick_lost_msg = true;
   }
@@ -812,7 +861,7 @@ export class Game {
       this.player.x = s.x * TILE + 16; this.player.y = s.y * TILE + 16;
       const tod = this.time % 1440;
       const until = tod >= 1320 ? 1440 + 355 - tod : tod < 355 ? 355 - tod : 240;
-      this.time += until; this.lastMinute = Math.floor(this.time) - 1;
+      this.skipTime(until);
       const cell = this.map.cells[(this.player.cell || 3) - 1];
       this.player.x = (cell.x + 2) * TILE + 16; this.player.y = (cell.y + 1) * TILE + 16;
       this.flags.busting = false;
@@ -953,7 +1002,7 @@ export class Game {
     if (this.disguised) return close ? 0.35 * (1 - this.stats.cha / 150) : 0;
     if (r?.restricted) return 1.4;
     if (this.isLockdown() && !(r && r.id === `cell${pl.cell}`)) return 1.6;
-    if (this.period.id === 'rollcall' && this.time % 1440 % 60 > 10 && !(r && r.id === `cell${pl.cell}`)) return 0.4;
+    // out of your cell during a count: the missed count is the infraction; guards shout you home rather than chase (see Guide)
     if (this.hasHostileFight()) return 0.8;
     return 0;
   }
@@ -1026,7 +1075,7 @@ export class Game {
   // ───────────────────────── save / load ─────────────────────────
   serialize() {
     return {
-      v: 1, profile: this.profile, day: this.day, time: this.time, money: this.money, stats: this.stats, needs: this.needs, heat: this.heat,
+      v: 1, seed: this.seed, profile: this.profile, day: this.day, time: this.time, money: this.money, stats: this.stats, needs: this.needs, heat: this.heat,
       sentence: this.sentence, infractions: this.infractions, inv: this.inv, stash: this.stash, flags: this.flags, rels: this.rels,
       plans: [...this.plans], dig: this.dig, job: this.player.job, px: this.player.x, py: this.player.y, cut: [...this.cutFence], hp: this.player.hp,
       fx: this.uw.save(),

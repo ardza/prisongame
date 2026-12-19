@@ -558,7 +558,8 @@ W('camera', 53, 42);
     // doors belong to the room below/right of them for lighting purposes
     for (const d of this.doors) {
       const k = d.y * MAP_W + d.x;
-      if (this.roomAt[k] < 0) this.roomAt[k] = this.roomAt[(d.horizontal ? d.y + 1 : d.y) * MAP_W + (d.horizontal ? d.x : d.x + 1)];
+      // (No Man's Land covers the whole compound, so a doorway used to count as restricted ground)
+      if (this.roomAt[k] < 0 || this.rooms[this.roomAt[k]].id === 'nml') this.roomAt[k] = this.roomAt[(d.horizontal ? d.y + 1 : d.y) * MAP_W + (d.horizontal ? d.x : d.x + 1)];
     }
     return this;
   }

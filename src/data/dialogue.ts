@@ -457,7 +457,7 @@ export const DIALOGUE: Record<string, DTree> = {
       intro: {
         text: 'Sit down if you\'re bleeding, stand up if you\'re not. I\'m Nurse Okafor. If you\'re hurt, come here. If you\'re faking, come here anyway — I\'ll find something wrong with you. Everyone in this building has something wrong with them.',
         do: (g) => { g.flags.met_okafor = true; },
-        options: [{ text: 'Can you patch me up?', next: 'heal' }, bye('Good to know.')],
+        options: [{ text: 'Can you patch me up?', next: 'heal' }, { text: 'Do you know anything about the night transfers?', if: (g) => g.flags.ch >= 3 && !g.has('transferlist') && !g.flags.got_list, next: 'transfers' }, bye('Good to know.')],
       },
       idle: {
         text: (g) => amb(g, [
