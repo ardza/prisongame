@@ -6,6 +6,7 @@ import { ITEMS } from '../data/items';
 import { TILE } from '../world/map';
 import { dist, clamp, angleDiff } from '../core/util';
 import { GUARD_PROFILES } from '../data/factions';
+import { world } from '../audio/world';
 
 /** What fits. Everything else gets a look. */
 export const KEISTERABLE = new Set(['cigs', 'meds', 'lockpick', 'keycopy', 'chocolate', 'coffee', 'wire', 'cards', 'impression']);
@@ -115,6 +116,7 @@ export class Keister {
     const g = this.g;
     if (!this.s.item) return false;
     const disp = GUARD_PROFILES[by.name]?.disp;
+    world.play('glove', g.player.x, g.player.y);
     const ch = disp === 'sadistic' ? 0.6 : disp === 'corruptible' ? 0.2 : 0.35;
     if (g.rng.chance(ch)) {
       const id = this.s.item; this.s.item = null; this.s.found++;

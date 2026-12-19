@@ -4,6 +4,7 @@ import type { Person } from '../game/person';
 import { updateAnim } from './people';
 import { TILE, T } from '../world/map';
 import { clamp } from '../core/util';
+import { world } from '../audio/world';
 
 /** What fx needs from the renderer (structural, to avoid a hard dependency). */
 export interface FxView { cam: { x: number; y: number; zoom: number }; W: number; H: number; dpr: number }
@@ -66,6 +67,7 @@ class Fx {
   /** Animation-driven events (footsteps, impacts, tool hits, alerts). */
   emit = (kind: string, x: number, y: number, a = 0, who?: Person) => {
     const g = this.g; if (!g) return;
+    world.emit(kind, x, y, a, who); // in-world sound lands on the same animation frame
     if (kind === 'chase') {
       const d = Math.hypot(x - g.player.x, y - g.player.y);
       if (d < 520) { this.zKick = 0.07; g.shake = Math.max(g.shake, 0.22); }

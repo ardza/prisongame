@@ -13,6 +13,7 @@ import { makePerson, Person } from './person';
 import type { Appearance } from '../render/people';
 import type { Game } from './game';
 import { SceneUI } from '../ui/sceneui';
+import { world } from '../audio/world';
 
 /** An actor reference: 'player', a named NPC key ('rourke'), or an id given to a `spawn` step. */
 export type Who = string;
@@ -37,7 +38,9 @@ export type Step =
   | { t: 'spawn'; id: string; name: string; kind?: 'guard' | 'staff' | 'inmate'; ap: Appearance; at: [number, number]; dir?: number; flashlight?: boolean }
   | { t: 'hide'; who: Who }
   | { t: 'door'; at: [number, number]; s: number }
-  | { t: 'dialogue'; who: Who; tree: string };
+  | { t: 'dialogue'; who: Who; tree: string }
+  /** a world sound (src/audio/worldRecipes.ts) at a tile, an actor, or in your head; skipped scenes stay silent */
+  | { t: 'sfx'; name: string; at?: At; vol?: number; delay?: number; distant?: boolean };
 
 export interface Scene {
   id: string;
@@ -225,6 +228,12 @@ export class Cutscene {
         break;
       }
       case 'hide': { const p = this.actor(s.who); if (p) { p.hidden = true; this.movers = this.movers.filter((m) => m.p !== p); } break; }
+      case 'sfx': {
+        if (this.skipping) break;
+        const p = s.at ? this.resolve(s.at) : null;
+        world.play(s.name, p?.x, p ? p.y + 16 : undefined, { vol: s.vol, delay: s.delay, distant: s.distant });
+        break;
+      }
       case 'door': { const d = g.map.doorAt(s.at[0], s.at[1]); if (d) d.forcedOpen = s.s; break; }
       case 'dialogue': {
         const p = this.actor(s.who); if (!p || this.skipping) break;

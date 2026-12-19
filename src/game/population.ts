@@ -42,6 +42,7 @@ import type { Door, BlockId } from '../world/map';
 import { makePerson } from './person';
 import { TILE } from '../world/map';
 import { RNG, dist } from '../core/util';
+import { world } from '../audio/world';
 import { SKIN_TONES, HAIR_COLORS } from '../data/items';
 import { FACTIONS, FID } from '../data/factions';
 import type { Appearance } from '../render/people';
@@ -592,6 +593,7 @@ export class Population {
       this.nextFreshDay = g.day + r.int(POP.freshDays[0], POP.freshDays[1]);
     }
     if (!names.length) return;
+    world.play('ferry.horn', undefined, undefined, { distant: true });
     const b = back as Person | null;
     g.notify(`The morning ferry is in: ${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} being processed at Intake.${b ? ` One face is familiar — ${this.nm(b)} is back.` : ''}`, 'info');
   }

@@ -1,4 +1,5 @@
 import { cue } from '../ui/uisound';
+import { world } from '../audio/world';
 import { writeSave, SlotId } from './saves';
 import { WorldMap, TILE, MAP_W, MAP_H, T, Door, Obj, Room, PERIM } from '../world/map';
 import { findPath } from '../world/pathfind';
@@ -565,7 +566,7 @@ export class Game {
       const chance = (this.heat / 100) * (this.profile.backstory === 'grifter' ? 0.35 : 0.6) * this.uw.guards.friskMul(g);
       if (!this.rng.chance(chance)) continue;
       const contra = this.inv.filter((i) => i && ITEMS[i].contraband) as string[];
-      g.bark = 'Hold it. Arms out. Spread \'em.'; g.barkT = 2.5;
+      g.bark = 'Hold it. Arms out. Spread \'em.'; g.barkT = 2.5; world.play('cloth', this.player.x, this.player.y);
       if (contra.length) {
         for (const c of contra) this.take(c);
         this.infraction('Contraband found in frisk', 10, true);
@@ -612,7 +613,7 @@ export class Game {
       const d = this.map.doorAt(c.x, c.y);
       if (d) { const it = this.doorInteract(d); if (it) return (this.lastInteract = it); }
       const t = this.map.get(c.x, c.y);
-      if (t === T.FENCE && !this.cutFence.has(c.y * MAP_W + c.x) && this.has('cutters')) return (this.lastInteract = { label: 'Cut the fence', fn: () => this.action('Cutting the fence', 3, () => { this.cutFence.add(c.y * MAP_W + c.x); this.unlockPlan('wall'); this.notify('The fence parts with a twang.', 'good'); }, true) });
+      if (t === T.FENCE && !this.cutFence.has(c.y * MAP_W + c.x) && this.has('cutters')) return (this.lastInteract = { label: 'Cut the fence', fn: () => this.action('Cutting the fence', 3, () => { this.cutFence.add(c.y * MAP_W + c.x); world.play('fence.twang', c.x * TILE + 16, c.y * TILE + 16); this.unlockPlan('wall'); this.notify('The fence parts with a twang.', 'good'); }, true) });
       if (t === T.PERIMETER && this.has('grapple')) return (this.lastInteract = { label: 'Throw the grappling hook', fn: () => this.grapple(c.x, c.y) });
     }
     return (this.lastInteract = null);
@@ -629,7 +630,7 @@ export class Game {
       if (this.stats.int < 35) return { label: 'Pick the lock (needs INT 35)', fn: () => this.notify('This lock is beyond you. Study more (INT 35).', 'warn') };
       return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 5, () => { d.forcedOpen = 5; this.flags.entered_office = true; }, true) };
     }
-    return { label: `${d.label || 'Door'} (locked)`, fn: () => this.notify(d.lock === 'yard' ? 'The yard opens at 13:00.' : d.lock === 'cell' ? 'Locked until morning.' : d.lock === 'gate' ? 'The gate. Only a staff key opens it.' : 'Staff only. It swings open when a guard walks through — you could slip in behind one. Or pick it, or copy a key.') };
+    return { label: `${d.label || 'Door'} (locked)`, fn: () => { world.play('door.rattle', d.x * TILE + 16, d.y * TILE + 16); this.notify(d.lock === 'yard' ? 'The yard opens at 13:00.' : d.lock === 'cell' ? 'Locked until morning.' : d.lock === 'gate' ? 'The gate. Only a staff key opens it.' : 'Staff only. It swings open when a guard walks through — you could slip in behind one. Or pick it, or copy a key.'); } };
   }
 
   private objInteract(o: Obj): { label: string; fn: () => void } | null {
@@ -650,7 +651,7 @@ export class Game {
         }
         return null;
       case 'desk':
-        if (ownCell) return { label: 'Open your desk (stash)', fn: () => this.ui.stash(this) };
+        if (ownCell) return { label: 'Open your desk (stash)', fn: () => { world.play('desk', o.x * TILE + 16, o.y * TILE + 16); this.ui.stash(this); } };
         if (o.tag?.startsWith('cell')) return { label: 'Search desk (stealing)', fn: () => this.action('Searching', 2, () => this.loot(['cigs', 'chocolate', 'comb', 'book', 'wire', 'coffee', 'soap', 'apple']), true) };
         if (o.tag === 'dutyDesk') {
           const opts: { label: string; fn: () => void } | null = !this.flags.got_list && this.flags.ch >= 3
@@ -701,7 +702,7 @@ export class Game {
         return null;
       case 'safe':
         if (this.flags.ledger) return { label: 'The safe (empty)', fn: () => this.notify('Just a few cufflinks now.') };
-        if (this.has('photo')) return { label: 'Enter code: 0-4-1-1', fn: () => this.action('Turning the dial', 3, () => { this.give('ledger'); this.flags.ledger = true; this.notify('The safe clicks open. The Meridian Ledger.', 'good'); this.checkStory(); this.scene.play(ledgerScene(this)); }, true) };
+        if (this.has('photo')) return { label: 'Enter code: 0-4-1-1', fn: () => this.action('Turning the dial', 3, () => { world.play('safe.open', this.player.x, this.player.y); this.give('ledger'); this.flags.ledger = true; this.notify('The safe clicks open. The Meridian Ledger.', 'good'); this.checkStory(); this.scene.play(ledgerScene(this)); }, true) };
         return { label: 'Wall safe (4-digit code)', fn: () => this.notify('A combination dial. A sentimental man would use a date...') };
       case 'tv': return o.tag === 'cctv' ? { label: 'Check CCTV', fn: () => this.notify('Grainy feeds: canteen, yard, the dock. Someone has taped over the dock camera.') } : { label: 'Watch TV', fn: () => this.action('Watching TV', 3, () => this.mood(10)) };
       case 'garden': return { label: 'Tend the garden', fn: () => this.action('Gardening', 3, () => { this.mood(8); if (this.rng.chance(0.5)) this.give('apple'); }) };
@@ -800,6 +801,7 @@ export class Game {
     this.riot.keister.onUse(id);
     if (this.uw.use(id)) return;
     const it = ITEMS[id];
+    if (id === 'uniform' || id === 'meds' || it.food || it.energy || it.mood) world.useItem(id, !!it.food, this.player.x, this.player.y);
     if (id === 'uniform') { this.disguised = !this.disguised; this.player.ap = { ...this.player.ap, outfit: this.disguised ? 'disguised' : 'inmate' }; this.notify(this.disguised ? 'You put on the guard uniform. Don\'t let anyone get a close look.' : 'You take off the uniform.', 'warn'); if (this.disguised) this.flags.illegalUntil = performance.now() + 1500; return; }
     if (id === 'book') { if (this.flags.read_day === this.day) return this.notify('You\'ve read enough for today.'); this.action('Reading', 4, () => { this.flags.read_day = this.day; const g = this.stats.int < 40 ? 3 : 1.5; this.stats.int = clamp(this.stats.int + g * (this.profile.backstory === 'accountant' ? 1.3 : 1), 0, 100); this.mood(5); this.notify(`Intellect +${g}`, 'good'); }); return; }
     if (id === 'meds') { this.take(id); this.heal(50); this.notify('Health restored.', 'good'); return; }

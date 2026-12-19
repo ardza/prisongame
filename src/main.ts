@@ -17,6 +17,7 @@ import { playStudioIntro, shouldPlayStudioIntro, introSettingRow, onCue } from '
 import { mixer, DEFAULT_VOLUMES } from './audio/mixer';
 import { music } from './audio/music';
 import { ambience } from './audio/ambience';
+import { world } from './audio/world';
 
 const ui = document.getElementById('ui')!;
 const bgCanvas = document.getElementById('bg') as HTMLCanvasElement;
@@ -33,7 +34,7 @@ for (const k of ['master', 'music', 'ambience'] as const) {
   mixer.setVolume(k, settings[key]);
 }
 sfx.setVolume(settings.sfxVolume);
-installUISound(); (window as any).__sfx = sfx; (window as any).__audio = { mixer, music, ambience }; // test hooks
+installUISound(); (window as any).__sfx = sfx; (window as any).__world = world; (window as any).__audio = { mixer, music, ambience }; // test hooks
 mixer.installUnlock();
 music.prepare(); // renders the theme's instruments off the main thread while the studio intro plays
 // the menu theme rises under the end of the studio intro (or at once if it is skipped)
@@ -202,12 +203,13 @@ function startGame(profile: Profile, save?: any) {
     const paused = !!pauseModal && hud.modal === pauseModal;
     mixer.duck(paused); music.update(game, dt, paused); ambience.update(game, dt);
     renderer.render(game, dt);
+    world.update(game, dt, renderer.cam);
     if (!game.ended) hud.update(game);
     input.endFrame();
     if (running) running.raf = requestAnimationFrame(frame);
   };
   running = { game, hud, renderer, raf: requestAnimationFrame(frame) };
-  const stop = () => { if (running) { cancelAnimationFrame(running.raf); running.hud.destroy(); running = null; } mixer.duck(false); ambience.stop(); music.leaveGame(); };
+  const stop = () => { if (running) { cancelAnimationFrame(running.raf); running.hud.destroy(); running = null; } mixer.duck(false); ambience.stop(); music.leaveGame(); world.stopAll(); };
   if (!save) {
     game.scene.play(arrivalScene(game, () => {
       hud.chapter(1, 'Fresh Fish', 'Every man is new once. The rock makes sure it\'s only once.');

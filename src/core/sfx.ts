@@ -170,6 +170,11 @@ class Sfx {
     if (typeof iv === 'string' && (VARIANTS as string[]).includes(iv)) this.introVariant = iv as SfxVariant;
   }
   getPicks(): Record<SfxEvent, SfxVariant> { return { ...this.picks }; }
+
+  /** The shared AudioContext (null until unlocked). In-world sound (src/audio/) reuses it. */
+  audioContext(): AudioContext | null { return this.ctx; }
+  /** The sfx master gain (volume / mute). In-world sound plays through it until the mixer lands. */
+  masterNode(): GainNode | null { return this.master; }
 }
 
 export const sfx = new Sfx();

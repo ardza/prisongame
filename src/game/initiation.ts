@@ -326,6 +326,7 @@ export class Initiations {
         ? { t: 'narrate', text: `${this.name(d)} is on his back in an inch of water, the toothbrush skittering away toward the drain. He looks up at you. He knows.`, s: 3.4 }
         : { t: 'narrate', text: `${this.name(d)} has soap in his eyes. He never sees your face.`, s: 2.6 },
       { t: 'do', fn: () => { d.flash = 1; g.shake = 0.5; g.hitFlash = 0.3; d.bark = 'Wh—'; d.barkT = 1; } },
+      { t: 'sfx', name: 'stab', at: 'player' },
       { t: 'narrate', text: 'Three times, fast, low under the ribs — the way the Clerk showed you on his own side with two fingers. It doesn\'t feel like anything. That\'s the part you\'ll remember.', s: 5 },
       { t: 'do', fn: () => { d.ko = 9999; d.hp = 0; d.flash = 1; } },
       { t: 'narrate', text: 'The water runs pink toward the drain. Then red. Then pink again.', s: 3.2 },
