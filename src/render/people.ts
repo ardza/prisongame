@@ -89,7 +89,7 @@ interface Pose {
   expr: number;
   fist: [number, number];
   prop: PropFn | null; propBack?: boolean; propTop?: boolean;
-  seated: boolean; noShadow?: boolean;
+  seated: boolean; bench?: boolean; noShadow?: boolean;
 }
 
 // ───────────────────────── action vocabulary ─────────────────────────
@@ -116,6 +116,9 @@ export function actionKind(label: string, job?: string): string {
   if (l.startsWith('resting')) return 'rest';
   return '';
 }
+/** Pose names an NPC's `p.act` can name directly (anything else goes through actionKind). */
+const POSES = new Set(['dig', 'garden', 'lift', 'hammer', 'craft', 'fold', 'stir', 'shelve', 'eat', 'sit', 'tray', 'read', 'search', 'pick', 'shower', 'cut', 'throw', 'hoops', 'phone', 'pills', 'crossed', 'rest',
+  'benchsit', 'sitread', 'carryTray', 'smoke', 'cards', 'dice', 'lean', 'talk', 'pushup', 'rattle']);
 /** What an NPC standing at a schedule spot is doing. */
 function stationKind(tag: string, p: Person): string {
   switch (tag) {
@@ -236,6 +239,7 @@ export function updateAnim(p: Person, g: Game, dt: number, emit: Emit) {
   // current activity
   let act = '';
   if (p === g.player) { if (g.busyT > 0 && p.act) act = actionKind(p.act, p.job); }
+  else if (p.act && !p.sleeping && p.ko <= 0 && !p.hostile && !(p.kind === 'guard' && p.gstate === 'chase')) act = POSES.has(p.act) ? p.act : actionKind(p.act, p.job);
   else if (p.kind === 'inmate' && !p.moving && !p.hostile && !p.sleeping && p.goalTag && p.goal && a.spd < 12
     && Math.floor(p.x / TILE) === p.goal.x && Math.floor(p.y / TILE) === p.goal.y) act = stationKind(p.goalTag, p);
   if (act !== a.act) {
@@ -347,7 +351,7 @@ function buildPose(p: Person, a: Anim, g: Game, t: number): Pose {
 
   // guards
   if (p.kind === 'guard') {
-    if (p.flashlight) { H[0] = v3(7.5, -13.5 + P.bob * 0.3, 3); P.prop = torch; }
+    if (p.flashlight && !a.act) { H[0] = v3(7.5, -13.5 + P.bob * 0.3, 3); P.prop = torch; }
     if (a.radioT > 0) {
       const u = ease(Math.min(1, a.radioT * 4)) * ease(Math.min(1, (1.8 - a.radioT) * 6 + 0.2));
       H[1] = lerpV(H[1], v3(2.5, -23, -2.5), u);
@@ -396,6 +400,7 @@ function buildPose(p: Person, a: Anim, g: Game, t: number): Pose {
   if (p.hp < 40) ex = 3;
   if (p.hostile || fighting || a.punchT > 0 || (p.kind === 'guard' && p.gstate === 'chase')) ex = 2;
   if (a.hitT > 0) ex = 3;
+  if (a.act === 'rattle' && ex === 0) ex = 2;
   P.expr = ex;
   return P;
 }
@@ -540,6 +545,53 @@ function applyAction(P: Pose, act: string, T: number, p: Person, bw: number) {
       break;
     }
     case 'crossed': { H[0] = v3(4, -13, -3.5); H[1] = v3(4.5, -12, 3.5); P.look = Math.sin(T * 0.5 + P.seed) * 0.8; break; }
+    case 'benchsit': case 'sitread': {
+      P.seated = true; P.bench = true; P.crouch = 4; P.sway = 0;
+      F[0] = v3(5.5, -1.5, 3 * bw); F[1] = v3(5.5, -1.5, -3 * bw);
+      if (act === 'sitread') { const flip = (T % 5.5) > 5 ? Math.sin(((T % 5.5) - 5) / 0.5 * PI) : 0; H[0] = v3(7, -12.5 - flip * 3, 4 - flip * 3); H[1] = v3(7, -12.5, -4); P.headDy = 1.4; P.prop = openBook; }
+      else { H[0] = v3(5, -7.5, 3.6); H[1] = v3(5, -7.5, -3.6); P.look = Math.sin(T * 0.4 + P.seed) * 0.8; }
+      break;
+    }
+    case 'carryTray': { H[0] = v3(7, -12, 5); H[1] = v3(7, -12, -5); P.prop = tray; break; }
+    case 'smoke': {
+      const kk = (T / 3.2 + P.seed) % 1, up = kk < 0.32 ? Math.sin(kk / 0.32 * PI) : 0;
+      H[0] = lerpV(v3(4.5, -12.5, -2.5), v3(3.2, -22, 0.6), ease(up)); H[1] = v3(4, -11.5, 3.5);
+      P.eyes = up > 0.6 ? 'squint' : P.eyes; P.look = Math.sin(T * 0.3 + P.seed) * 0.6;
+      P.prop = cigarette;
+      break;
+    }
+    case 'cards': {
+      const kk = (T / 2.6) % 1, play = kk > 0.8 ? Math.sin((kk - 0.8) / 0.2 * PI) : 0;
+      H[1] = v3(6, -13.5, -2.5); H[0] = v3(6 + play * 4, -13 - play * 1.5, 2.5 - play);
+      P.headDy = 1; P.lean = 0.1; P.look = Math.sin(T * 0.7 + P.seed) * 0.5; P.prop = cardFan;
+      break;
+    }
+    case 'dice': {
+      const kk = (T / 1.6) % 1;
+      const shake = kk < 0.6 ? Math.sin(T * 30) * 1.2 : 0, out = kk >= 0.6 && kk < 0.75 ? ease((kk - 0.6) / 0.15) : kk >= 0.75 ? 1 - ease((kk - 0.75) / 0.25) : 0;
+      H[0] = v3(5 + out * 6, -12 + shake - out * -4, 2); H[1] = v3(5, -10, -3);
+      P.crouch = 2.5; P.lean = 0.25; P.headDy = 1; P.mouth = out > 0.5 ? 0.5 : 0; P.prop = (ctx, PP, pr) => dice(ctx, PP, pr, kk);
+      break;
+    }
+    case 'lean': {
+      H[0] = v3(-3, -9, 5.5); H[1] = v3(-3, -9, -5.5); P.lean = -0.1;
+      F[0] = v3(1.5, -1.5, 2 * bw); F[1] = v3(2.5, -1.5, 3.5 * bw); P.sway = 0.6;
+      P.look = Math.sin(T * 0.35 + P.seed) * 0.9;
+      break;
+    }
+    case 'talk': {
+      const w = T * 2.4 + P.seed;
+      H[0] = v3(5 + Math.sin(w * 1.3) * 1.5, -12.5 + Math.sin(w * 2.1) * 2.5, 4 + Math.cos(w) * 1.2);
+      H[1] = (Math.sin(w * 0.37) > 0) ? v3(4.5 + Math.cos(w * 1.7) * 1.4, -12 + Math.cos(w * 1.9) * 2, -4) : v3(0.5, -5.6, -tw(bw) / 2 + 0.4);
+      P.mouth = Math.max(0, Math.sin(T * 11 + P.seed)) * 0.7; P.headDy = Math.sin(w * 1.5) * 0.4;
+      break;
+    }
+    case 'rattle': {
+      const sh = Math.sin(T * 34) * 1.2;
+      H[0] = v3(7.5, -13.5, 3); P.prop = torch;
+      H[1] = v3(9.5 + sh * 0.3, -15.5, -2.5 + sh); P.lean = 0.12; P.eyes = 'squint'; P.expr = 2;
+      break;
+    }
   }
 }
 const tw = (bw: number) => 16 * bw;
@@ -669,6 +721,22 @@ function radio(ctx: CanvasRenderingContext2D, P: Pose, pr: Proj) {
   line(ctx, [l[0] + 1, l[1] - 3.5], [l[0] + 1, l[1] - 6.5], 0.7, '#15181b');
   if (Math.sin(P.t * 14) > 0) { ctx.fillStyle = '#ff3b2f'; ctx.fillRect(l[0] - 0.8, l[1] - 3, 1, 1); }
 }
+const cigarette: PropFn = (ctx, P, pr) => {
+  const r = pr(P.hands[0]);
+  line(ctx, [r[0] - 0.2, r[1] - 0.6], [r[0] + 2, r[1] - 1.4], 0.7, '#ece8de');
+  ctx.fillStyle = '#ff8a3a'; ctx.fillRect(r[0] + 1.8, r[1] - 1.8, 0.7, 0.7);
+};
+const cardFan: PropFn = (ctx, P, pr) => {
+  const l = pr(P.hands[1]);
+  for (let i = -2; i <= 2; i++) { ctx.save(); ctx.translate(l[0], l[1]); ctx.rotate(i * 0.25); ctx.fillStyle = C(i === 0 ? '#f6f2e6' : '#ebe5d4'); ctx.fillRect(-0.9, -3.6, 1.8, 2.8); ctx.fillStyle = C(i % 2 ? '#b3261e' : '#1c1c1c'); ctx.fillRect(-0.5, -3.3, 0.5, 0.5); ctx.restore(); }
+  const r = pr(P.hands[0]); ctx.fillStyle = C('#f6f2e6'); ctx.fillRect(r[0] - 0.9, r[1] - 2.6, 1.8, 2.6);
+};
+function dice(ctx: CanvasRenderingContext2D, P: Pose, pr: Proj, kk: number) {
+  const r = pr(P.hands[0]);
+  if (kk < 0.65) { ctx.fillStyle = C('#f4f1ea'); ctx.fillRect(r[0] - 0.8, r[1] - 1.6, 1.3, 1.3); return; }
+  const f = pr(v3(12, -1, 0)), g = pr(v3(13.5, -1, -1.5));
+  for (const d of [f, g]) { ctx.fillStyle = C('#f4f1ea'); ctx.fillRect(d[0] - 0.8, d[1] - 0.8, 1.6, 1.6); ctx.fillStyle = C('#222'); ctx.fillRect(d[0] - 0.2, d[1] - 0.2, 0.4, 0.4); }
+}
 const box: PropFn = (ctx, P, pr) => { const r = pr(P.hands[0]), l = pr(P.hands[1]); const x = Math.min(r[0], l[0]); ctx.fillStyle = C('#d5d9dc'); ctx.beginPath(); ctx.roundRect(x - 1, Math.min(r[1], l[1]) - 5, Math.abs(r[0] - l[0]) + 2, 8, 2); ctx.fill(); };
 
 
@@ -734,7 +802,7 @@ function drawRig(ctx: CanvasRenderingContext2D, ap: Appearance, x: number, y: nu
   if (mir < 0) ctx.scale(-1, 1);
   const hipY = HIP0 + P.crouch + P.bob * 0.5;
   const shY = SH0 + P.crouch + P.bob - P.breath * 0.35;
-  if (P.seated) { // stool
+  if (P.seated && !P.bench) { // stool
     ctx.fillStyle = C('#4a3526'); ctx.fillRect(-6, hipY + 1.5, 12, 2.6);
     ctx.fillStyle = C('#33251a'); ctx.fillRect(-5, hipY + 4.1, 1.6, 5); ctx.fillRect(3.4, hipY + 4.1, 1.6, 5);
   }
@@ -1679,6 +1747,24 @@ function drawFloored(ctx: CanvasRenderingContext2D, p: Person, a: Anim, x: numbe
   }
 }
 
+/** Push-ups: the side-view figure laid horizontal, chest to the floor, pivoting on the toes. */
+function drawPushup(ctx: CanvasRenderingContext2D, p: Person, a: Anim, x: number, y: number, t: number) {
+  const left = Math.cos(a.fdir) < 0, s = left ? -1 : 1;
+  const k = (a.actT / 1.4) % 1, up = k < 0.45 ? ease(k / 0.45) : 1 - ease((k - 0.45) / 0.55);
+  const tilt = 0.08 + up * 0.17, len = 21;
+  const P = basePose(3, t, p.id, BUILD_W[p.ap.build] ?? 1, 0, 0, 0);
+  const reach = len * Math.sin(tilt) + 1.2; // shoulder height above the floor = straight-arm length
+  P.hands = [v3(reach, -15.5, 2.2), v3(reach - 0.4, -15.5, -2.2)];
+  P.feet = [v3(0.8, -1.5, 1.6), v3(0.8, -1.5, -1.6)];
+  P.noShadow = true; P.breath = 0; P.eyes = up < 0.3 ? 'squint' : 'open'; P.expr = up < 0.3 ? 1 : 0; P.mouth = up < 0.2 ? 0.3 : 0;
+  ctx.fillStyle = 'rgba(8,10,16,0.26)'; ctx.beginPath(); ctx.ellipse(x + s * 3 + 1, y + 1, 19, 3.6, 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(x - s * 13, y); if (left) ctx.scale(-1, 1);
+  ctx.rotate(PI / 2 - tilt);
+  drawRig(ctx, p.ap, 0, 0, P);
+  ctx.restore();
+  a.hx = x + s * 14; a.hy = y - 8 - up * 4;
+}
+
 /** Draw an in-world character using its animation state. */
 export function drawActor(ctx: CanvasRenderingContext2D, p: Person, g: Game, t: number) {
   const a = p.anim;
@@ -1693,6 +1779,7 @@ export function drawActor(ctx: CanvasRenderingContext2D, p: Person, g: Game, t: 
       drawFloored(ctx, p, a, p.x + a.ox, p.y + a.oy, t, a.koSide * PI / 2 * f, f);
       return;
     }
+    if (a.act === 'pushup') { drawPushup(ctx, p, a, p.x + a.ox, p.y + a.oy, t); return; }
     const P = buildPose(p, a, g, t);
     let lx = 0, ly = 0;
     if (a.punchT > 0.07 && a.punchT < 0.3) { const s = a.punchT < 0.19 ? 1 : 1 - (a.punchT - 0.19) / 0.11; lx = Math.cos(p.dir) * 3.5 * s; ly = Math.sin(p.dir) * 2.5 * s; }
