@@ -1,7 +1,8 @@
 import { el, fmtTime, clamp } from '../core/util';
 import type { Game, UIHooks, Notice } from '../game/game';
 import type { Person } from '../game/person';
-import { ITEMS, RECIPES } from '../data/items';
+import { ITEMS, RECIPES, BACKSTORIES } from '../data/items';
+import { FACTIONS } from '../data/factions';
 import { DIALOGUE, DNode, DOpt } from '../data/dialogue';
 import { CHAPTERS, PLANS, DAYS } from '../data/story';
 import { NAMED } from '../data/characters';
@@ -49,10 +50,9 @@ export class HUD implements UIHooks {
     const p = g.period;
     const pct = ((t - p.from) / (p.to - p.from)) * 100;
     this.clock.innerHTML = `<div class="day">${DAYS[g.day % 7]} · Day ${g.day}</div><div class="time">${fmtTime(t)}</div><div class="period">${p.name}</div><div class="pbar"><i style="width:${pct}%"></i></div><div class="sentence">Release in ${g.sentence} days · ${g.player.job ? 'Job: ' + g.player.job : 'Unemployed'}</div>`;
-    const bar = (n: string, v: number, c: string) => `<div class="bar">${n}<div class="tr"><i style="width:${clamp(v, 0, 100)}%;background:${c}"></i></div><b>${Math.round(v)}</b></div>`;
     const lowc = (v: number, c: string) => (v < 25 ? '#d4503f' : c);
-    this.vitals.innerHTML = bar('Health', g.player.hp, lowc(g.player.hp, '#c75b5b')) + bar('Hunger', g.needs.hunger, lowc(g.needs.hunger, '#d9a24a')) + bar('Energy', g.needs.energy, lowc(g.needs.energy, '#6fa6c9')) + bar('Hygiene', g.needs.hygiene, lowc(g.needs.hygiene, '#7fbfb0')) + bar('Mood', g.needs.mood, lowc(g.needs.mood, '#b38fd6'))
-      + `<div class="money"><span>$${g.money}</span><span class="stats">STR ${Math.floor(g.stats.str)} · FIT ${Math.floor(g.stats.fit)} · INT ${Math.floor(g.stats.int)} · CHA ${Math.floor(g.stats.cha)}</span></div>`;
+    this.vitals.innerHTML = `<div class="dials">${dial('Health', g.player.hp, lowc(g.player.hp, '#c75b5b'), ICON.health)}${dial('Hunger', g.needs.hunger, lowc(g.needs.hunger, '#d9a24a'), ICON.hunger)}${dial('Energy', g.needs.energy, lowc(g.needs.energy, '#6fa6c9'), ICON.energy)}${dial('Hygiene', g.needs.hygiene, lowc(g.needs.hygiene, '#7fbfb0'), ICON.hygiene)}${dial('Mood', g.needs.mood, lowc(g.needs.mood, '#b38fd6'), ICON.mood)}</div>`
+      + `<div class="money"><span>$${g.money}</span><span class="stats">${pt('<kbd>C</kbd>', '{create}')} inmate file</span></div>`;
     this.heat.innerHTML = g.heat > 1 ? `<span style="color:${g.heat > 50 ? '#d4503f' : '#e0a43a'}">Guard heat</span><div class="tr"><i style="width:${g.heat}%"></i></div>` : '';
     // objectives
     const ch = CHAPTERS.find((c) => c.n === g.flags.ch)!;
@@ -290,8 +290,6 @@ export class HUD implements UIHooks {
         row.append(use, drop); d.appendChild(row);
       } else d.innerHTML = '<p style="margin-top:16px">Select an item. Red dots mark contraband — guards will confiscate it if they frisk you. Stash things in your cell desk.</p>';
       a.appendChild(d);
-      a.appendChild(el('h3', '', 'Stats'));
-      a.appendChild(el('div', 'desc', `Strength ${Math.floor(g.stats.str)} — lift weights in the yard.<br>Fitness ${Math.floor(g.stats.fit)} — run laps on the yard track.<br>Intellect ${Math.floor(g.stats.int)} — read books, work in the library.<br>Charisma ${Math.floor(g.stats.cha)} — talk to people. Win persuasion checks.`));
       const b = el('div');
       b.appendChild(el('h3', '', 'Crafting'));
       for (const r of RECIPES) {
@@ -312,16 +310,17 @@ export class HUD implements UIHooks {
   }
 
   // ───────── journal ─────────
-  journal(g: Game, tab = 'story') {
+  journal(g: Game, tab = 'inmate') {
     const p = el('div', 'panel big');
     const render = () => {
       p.innerHTML = '<button class="close-x">✕</button><h2>Journal</h2>';
       p.querySelector('.close-x')!.addEventListener('click', () => this.closeModal());
       const tabs = el('div', 'tabs');
-      for (const [k, n] of [['story', 'Story'], ['plans', 'Escape Plans'], ['people', 'People'], ['factions', 'Factions'], ['record', 'Record']]) { const b = el('button', 'tab' + (tab === k ? ' on' : ''), n); b.onclick = () => { tab = k; render(); }; tabs.appendChild(b); }
+      for (const [k, n] of [['inmate', 'Inmate File'], ['story', 'Story'], ['plans', 'Escape Plans'], ['people', 'People'], ['factions', 'Factions'], ['record', 'Record']]) { const b = el('button', 'tab' + (tab === k ? ' on' : ''), n); b.onclick = () => { tab = k; render(); }; tabs.appendChild(b); }
       p.appendChild(tabs);
       const c = el('div', 'content');
-      if (tab === 'story') {
+      if (tab === 'inmate') renderInmateFile(g, c);
+      else if (tab === 'story') {
         for (const ch of CHAPTERS) {
           if (ch.n > g.flags.ch) break;
           c.appendChild(el('h3', '', `Chapter ${ch.n} — ${ch.title}`));
@@ -329,7 +328,7 @@ export class HUD implements UIHooks {
           for (const o of ch.objectives) { if (o.hidden && o.hidden(g)) continue; c.appendChild(el('div', `obj ${o.done(g) ? 'done' : ''}`, typeof o.text === 'function' ? o.text(g) : o.text)).style.textAlign = 'left'; }
         }
         c.appendChild(el('h3', '', 'Two roads'));
-        c.appendChild(el('div', 'desc', 'You can escape Greywater — or you can walk out the front door. Good behaviour (both roll calls, a worked shift, no infractions) takes an extra day off your sentence every morning. Nobody will think less of you for doing your time.'));
+        c.appendChild(el('div', 'desc', 'You can escape Greywater — or you can walk out the front door. Good behaviour (both roll calls, a worked shift, no infractions) takes extra days off your sentence every morning. Nobody will think less of you for doing your time.'));
       } else if (tab === 'plans') {
         for (const pl of PLANS) {
           const known = g.plans.has(pl.id);
@@ -413,4 +412,42 @@ export class HUD implements UIHooks {
     add('Quit to main menu', () => { g.autosave(); this.closeModal(); this.onQuit(); });
     this.openModal(p);
   }
+}
+
+// ───────── vitals dials ─────────
+const ICON: Record<string, string> = {
+  health: '<path d="M12 20s-7-4.4-7-9.5A4 4 0 0 1 12 8a4 4 0 0 1 7 2.5C19 15.6 12 20 12 20z"/>',
+  hunger: '<path d="M8 4v7a2 2 0 0 0 2 2v7M8 4v4M10 4v4M12 4v7a2 2 0 0 1-2 2M16 4c-1.5 1-2 3-2 6h2v10"/>',
+  energy: '<path d="M13 3 6 13h5l-1 8 7-10h-5z"/>',
+  hygiene: '<path d="M12 4s-5 6-5 10a5 5 0 0 0 10 0c0-4-5-10-5-10z"/>',
+  mood: '<circle cx="12" cy="12" r="8"/><path d="M9 14.5c1.6 1.6 4.4 1.6 6 0M9.5 10h.01M14.5 10h.01"/>',
+};
+function dial(name: string, v: number, col: string, icon: string) {
+  const val = clamp(v, 0, 100), R = 19, C = 2 * Math.PI * R, off = C * (1 - val / 100);
+  return `<div class="dial${val < 25 ? ' low' : ''}" title="${name} ${Math.round(val)}">
+    <svg viewBox="0 0 48 48"><circle class="trk" cx="24" cy="24" r="${R}"/><circle class="val" cx="24" cy="24" r="${R}" transform="rotate(-90 24 24)" style="stroke:${col};stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${off.toFixed(1)}"/>
+    <g transform="translate(14 14) scale(0.833)" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icon}</g></svg>
+    <b>${Math.round(val)}</b><span>${name}</span></div>`;
+}
+
+// ───────── inmate file (player menu) ─────────
+function renderInmateFile(g: Game, c: HTMLElement) {
+  const pr = g.profile, bs = BACKSTORIES.find((b) => b.id === pr.backstory) || BACKSTORIES[0];
+  const wrap = el('div', 'ifile');
+  const cv = document.createElement('canvas'); cv.width = 220; cv.height = 220; cv.className = 'ifile-photo';
+  drawPortrait(cv.getContext('2d')!, g.player.ap, 220);
+  const left = el('div', 'ifile-l'); left.appendChild(cv);
+  left.appendChild(el('div', 'ifile-id', `<div class="nm">${pr.name}</div><div class="no">GW-${pr.number}</div><div class="cr">${bs.name} · ${bs.crime}</div>`));
+  const us = g.uw.s, fac = us.joined, F = fac ? FACTIONS[fac] : null;
+  const inked = us.inked.map((f) => FACTIONS[f].initials).join(', ');
+  left.appendChild(el('div', 'desc', `<b>Release:</b> ${g.sentence} days<br><b>Job:</b> ${g.player.job || 'Unemployed'}<br><b>Cash:</b> $${g.money}<br><b>Heat:</b> ${Math.round(g.heat)}<br><b>Crew:</b> ${F ? `<span style="color:${F.accent}">${F.name} (${F.initials})</span>` : 'none'}${inked ? `<br><b>Ink:</b> ${inked}` : ''}`));
+  const right = el('div', 'ifile-r');
+  right.appendChild(el('h3', '', 'Condition'));
+  const need = (n: string, v: number, col: string) => `<div class="statrow"><span>${n}</span><div class="tr"><i style="width:${clamp(v, 0, 100)}%;background:${col}"></i></div><b>${Math.round(v)}</b></div>`;
+  right.appendChild(el('div', '', need('Health', g.player.hp, '#c75b5b') + need('Hunger', g.needs.hunger, '#d9a24a') + need('Energy', g.needs.energy, '#6fa6c9') + need('Hygiene', g.needs.hygiene, '#7fbfb0') + need('Mood', g.needs.mood, '#b38fd6')));
+  right.appendChild(el('h3', '', 'Skills'));
+  const sk = (n: string, v: number, how: string) => `<div class="statrow sk"><span>${n}</span><div class="tr"><i style="width:${clamp(v, 0, 100)}%"></i></div><b>${Math.floor(v)}</b><em>${how}</em></div>`;
+  right.appendChild(el('div', '', sk('Strength', g.stats.str, 'Lift weights in the yard. Hits harder, wins fights.') + sk('Fitness', g.stats.fit, 'Run laps on the track. Run longer, outpace guards.') + sk('Intellect', g.stats.int, 'Read, work the library. Crafting, lockpicks, paperwork.') + sk('Charisma', g.stats.cha, 'Talk to people. Persuasion checks, better prices.')));
+  right.appendChild(el('div', 'desc', `<i>${bs.perk}</i>`));
+  wrap.append(left, right); c.appendChild(wrap);
 }

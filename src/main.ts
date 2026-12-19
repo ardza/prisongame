@@ -122,8 +122,9 @@ function startGame(profile: Profile, save?: any) {
       if (input.hit('escape')) hud.pause(game, () => settingsPanel(() => {}));
       else if (input.hit('i', 'tab')) hud.inventory(game);
       else if (input.hit('j')) hud.journal(game);
+      else if (input.hit('c')) hud.journal(game, 'inmate');
       else if (input.hit('m')) hud.map(game);
-    } else if (hud.modal && input.hit('i', 'j', 'm', 'tab') && !hud.modal.querySelector('.dlg') && !hud.modal.querySelector('.card')) hud.closeModal();
+    } else if (hud.modal && input.hit('i', 'j', 'm', 'c', 'tab') && !hud.modal.querySelector('.dlg') && !hud.modal.querySelector('.card')) hud.closeModal();
     else if (hud.modal && input.hit('escape') && !hud.modal.querySelector('.card')) hud.closeModal();
     if (input.wheel) { renderer.cam.zoom = Math.max(1.25, Math.min(3.5, renderer.cam.zoom - input.wheel * 0.25)); settings.zoom = renderer.cam.zoom; saveSettings(); }
     game.update(dt, input);
