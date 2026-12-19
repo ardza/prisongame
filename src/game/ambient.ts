@@ -215,9 +215,9 @@ export class Ambient {
       this.V('bleacherS', B.south.map((s) => ({ ...s, ctx: 'bleachers', grp: 'bleachS' })));
       this.V('bleacherN', B.north.map((s) => ({ ...s, ctx: 'bleachers', grp: 'bleachN' })));
       this.V('courtside', [64, 66, 69, 72].map((x, i) => this.S(x, 45, { dir: DOWN, pose: i % 2 ? 'crossed' : undefined, ctx: 'bleachers', grp: 'courtside' })));
-      this.V('smoke', [this.S(59, 61, { pose: 'pills', look: C(60, 61), ctx: 'smoke', grp: 'smoke' }), this.S(60, 61, { pose: 'pills', look: C(59, 61), ctx: 'smoke', grp: 'smoke' }), this.S(82, 47, { pose: 'pills', dir: LEFT, ctx: 'smoke' })]
+      this.V('smoke', [this.S(59, 61, { pose: 'smoke', look: C(60, 61), ctx: 'smoke', grp: 'smoke' }), this.S(60, 61, { pose: 'smoke', look: C(59, 61), ctx: 'smoke', grp: 'smoke' }), this.S(82, 47, { pose: 'lean', dir: LEFT, ctx: 'smoke' })]
         .map((s, i) => (i < 2 ? { ...s, px: s.px + (i ? -7 : 7) } : s)));
-      if ((g.day * 7 + hour) % 3 !== 0) this.V('dice', this.ring(T(45, 44).x + 16, T(45, 44).y + 4, 4, 19, { ctx: 'dice', grp: 'dice' }, -Math.PI / 2).map((s, i) => ({ ...s, pose: i === 0 ? 'search' : i === 2 ? 'search' : 'crossed' })));
+      if ((g.day * 7 + hour) % 3 !== 0) this.V('dice', this.ring(T(45, 44).x + 16, T(45, 44).y + 4, 4, 19, { ctx: 'dice', grp: 'dice' }, -Math.PI / 2).map((s, i) => ({ ...s, pose: i === 0 ? 'dice' : i === 2 ? 'dice' : 'crossed' })));
       this.V('benchChat', this.ring(T(46, 52).x + 8, T(46, 52).y + 22, 4, 22, { ctx: 'yard', grp: 'bench' }, 0.4).map((s, i) => ({ ...s, pose: i === 1 ? 'crossed' : undefined })));
       this.V('garden', [this.S(27, 56, { pose: 'garden', dir: RIGHT }), this.S(30, 56, { pose: 'garden', dir: LEFT }), this.S(29, 57, { pose: 'garden', dir: RIGHT })].map((s) => ({ ...s, ctx: 'garden', grp: 'garden' })));
       this.V('gardenChat', this.ring(T(25, 53).x + 12, T(25, 53).y + 16, 3, 20, { ctx: 'garden', grp: 'garden' }, 0.3).map((s, i) => ({ ...s, pose: i === 0 ? 'crossed' : undefined })));
@@ -225,10 +225,10 @@ export class Ambient {
       this.V('loose', this.ring(T(52, 47).x, T(52, 47).y + 20, 4, 22, { ctx: 'yard', grp: 'loose' }));
     } else if (pr === 'free' || pr === 'work' || pr === 'shower' || pr === 'rollcall') {
       this.V('tv', [this.S(40, 15, { pose: 'crossed' }), this.S(40, 16), this.S(39, 17, { pose: 'crossed' })].map((s) => ({ ...s, look: { x: 42 * TILE + 16, y: 15 * TILE + 8 }, ctx: 'tv', grp: 'tv' })));
-      this.V('cards', this.ring(21 * TILE + 16, 16 * TILE + 18, 4, 21, { pose: 'pick', ctx: 'cards', grp: 'cards' }, 0));
+      this.V('cards', this.ring(21 * TILE + 16, 16 * TILE + 18, 4, 21, { pose: 'cards', ctx: 'cards', grp: 'cards' }, 0));
       this.V('blockEast', this.ring(33 * TILE + 16, 16 * TILE + 20, 4, 21, { ctx: 'block', grp: 'blockE' }, 0.5).map((s, i) => ({ ...s, pose: i === 2 ? 'crossed' : undefined })));
       this.V('blockWest', this.ring(16 * TILE + 16, 16 * TILE + 20, 3, 19, { ctx: 'block', grp: 'blockW' }, 0.2));
-      this.V('cardTable', [[45, 11, DOWN], [46, 11, DOWN], [47, 11, DOWN], [46, 13, UP], [45, 13, UP]].map(([x, y, d]) => this.S(x, y, { dir: d, pose: 'pick', ctx: 'cards', grp: 'cardTable' })));
+      this.V('cardTable', [[45, 11, DOWN], [46, 11, DOWN], [47, 11, DOWN], [46, 13, UP], [45, 13, UP]].map(([x, y, d]) => this.S(x, y, { dir: d, pose: 'cards', ctx: 'cards', grp: 'cardTable' })));
       this.V('library', STATIONS.library.map(([x, y, pose, d]) => this.S(x, y, { pose, dir: d, ctx: 'library', grp: 'library' })));
       for (const job of ['laundry', 'kitchen', 'workshop'] as const) this.V(job, STATIONS[job].map(([x, y, pose, d]) => this.S(x, y, { pose, dir: d, ctx: job, grp: job })));
       this.V('mossDesk', [this.S(41, 37, { pose: 'read', dir: UP, ctx: 'library', grp: 'library' })]);
@@ -248,7 +248,7 @@ export class Ambient {
     const pickSeats = (d: Deco | undefined, want: number[]) => {
       if (!d) return [] as Slot[];
       const seats = bleacherSeats(d);
-      return want.map((i) => seats[i]).filter(Boolean).map((s) => ({ x: Math.floor(s.x / TILE), y: Math.floor(s.y / TILE), px: s.x, py: s.y, dir: s.dir, pose: 'sit', free: true }));
+      return want.map((i) => seats[i]).filter(Boolean).map((s) => ({ x: Math.floor(s.x / TILE), y: Math.floor(s.y / TILE), px: s.x, py: s.y, dir: s.dir, pose: 'benchsit', free: true }));
     };
     const south = ds.find((d) => d.rot), north = ds.find((d) => !d.rot);
     // a few seats per stand, bunched toward the middle like people actually sit
@@ -628,12 +628,12 @@ export class Ambient {
       case 'return': this.endMode(gd, s); s.cd = g.rng.range(60, 120); return true;
       case 'pause': gd.dir = s.base! + Math.sin((s.t * 1.3)) * 0.9; gd.act = undefined; break;
       case 'door': case 'bars':
-        gd.dir = s.face!; gd.act = 'search';
+        gd.dir = s.face!; gd.act = s.mode === 'bars' ? 'rattle' : 'search';
         if (s.mode === 'door' && s.t < 0.3 && gd.barkT <= 0 && g.rng.chance(0.05)) { gd.bark = g.pick(DOOR_LINES); gd.barkT = 1.5; }
         break;
       case 'chat': if (s.partner) gd.dir = Math.atan2(s.partner.y - gd.y, s.partner.x - gd.x); gd.act = undefined; break;
       case 'break': {
-        gd.dir = s.face!; gd.act = 'sit';
+        gd.dir = s.face!; gd.act = 'benchsit';
         const c = C(s.tx!, s.ty!); const dy = c.y - gd.y, dx = c.x - gd.x;
         if (Math.abs(dx) + Math.abs(dy) > 1) g.moveBy(gd, clamp(dx, -1, 1), clamp(dy, -1, 1));
         if (g.time >= (s.until ?? 0) || g.isLockdown()) { gd.act = undefined; this.begin(gd, s, 'return', 999, s.ox ?? s.tx!, s.oy ?? s.ty!, gd.dir); }
@@ -644,34 +644,4 @@ export class Ambient {
     if (s.t <= 0) this.endMode(gd, s);
     return true;
   }
-}
-
-// ───────────────────────── render-side pose shim ─────────────────────────
-// render/people.ts only poses NPCs from their schedule tag. Until it reads `p.act` for NPCs too,
-// this re-applies the ambient pose after updateAnim each frame (keeping its own cycle clock so the
-// loop doesn't restart), and emits the same particle beats people.ts uses for the player.
-const CYC: Record<string, [number, number, string]> = {
-  lift: [2.0, 0.36, 'act:lift'], hammer: [0.62, 0.58, 'act:hammer'], craft: [0.62, 0.58, ''], fold: [1.8, 0.55, 'act:fold'],
-  search: [0.7, 0.4, 'act:search'], garden: [1.3, 0.62, 'act:garden'], stir: [1.4, 0.5, ''], sit: [1.9, 0.55, ''],
-};
-const clock = new Map<number, { act: string; T: number }>();
-type Emit = (kind: string, x: number, y: number, a?: number, p?: Person) => void;
-export function ambientPose(p: Person, g: Game, dt: number, emit: Emit) {
-  const a = p.anim;
-  if (!a || p === g.player || p.kind === 'player') return;
-  const act = p.act;
-  if (!act || p.moving || p.sleeping || p.ko > 0 || p.hostile || a.spd > 14 || g.scene.owns(p)) { clock.delete(p.id); return; }
-  let c = clock.get(p.id);
-  if (!c || c.act !== act) { c = { act, T: (p.id * 0.618) % 1 * 2 }; clock.set(p.id, c); }
-  const prev = c.T; c.T += dt;
-  a.act = act; a.actT = c.T;
-  if (a.actDir !== null && act !== 'sit') a.actDir = null;
-  if (act === 'sit' && a.actDir === null) a.face = Math.abs(angleDiff(p.dir, DOWN)) < 0.8 ? 0 : Math.abs(angleDiff(p.dir, UP)) < 0.8 ? 1 : a.face;
-  const cy = CYC[act];
-  if (cy && cy[2]) {
-    const k0 = (prev / cy[0]) % 1, k1 = (c.T / cy[0]) % 1;
-    if ((k0 < cy[1] && (k1 >= cy[1] || k1 < k0)) || (k1 < k0 && cy[1] <= k1)) { const fd = a.fdir; emit(cy[2], p.x + Math.cos(fd) * 13, p.y + Math.sin(fd) * 8, fd, p); }
-  }
-  if (act === 'stir') emit('cont:stir', p.x, p.y, dt, p);
-  if (act === 'pills' && ((c.T % 3.1) > 1.2 && (c.T % 3.1) < 2.4)) emit('cont:stir', p.x, p.y - 12, dt * 0.7, p); // cigarette smoke
 }

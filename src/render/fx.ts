@@ -1,7 +1,6 @@
 import type { Game } from '../game/game';
 import type { Person } from '../game/person';
 import { updateAnim } from './people';
-import { ambientPose } from '../game/ambient';
 import { TILE, T } from '../world/map';
 import { clamp } from '../core/util';
 
@@ -163,7 +162,7 @@ class Fx {
     const cam0 = dt;
     dt = g.paused ? 0 : dt; // freeze animation & particles on the pause menu
     this.t += dt;
-    for (const p of g.people) if (!p.hidden) { updateAnim(p, g, dt, this.emit); ambientPose(p, g, dt, this.emit); }
+    for (const p of g.people) if (!p.hidden) updateAnim(p, g, dt, this.emit);
     this.rewards(g);
 
     // screen states
