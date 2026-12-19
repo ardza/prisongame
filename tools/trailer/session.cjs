@@ -48,9 +48,9 @@ async function installHelpers() {
   T.frozen = new Set();
   const owns = g.scene.owns.bind(g.scene);
   g.scene.owns = (p) => owns(p) || T.frozen.has(p);
-  T.tickers = [];
+  T.tickers = []; T.post = []; // post: run after the game's own update (e.g. to steer a searchlight)
   const upd = g.update.bind(g);
-  g.update = (dt, input) => { for (const f of T.tickers) f(dt); upd(dt, input); };
+  g.update = (dt, input) => { for (const f of T.tickers) f(dt); upd(dt, input); for (const f of T.post) f(dt); };
   T.movers = [];
   T.tickers.push((dt) => {
     for (const m of T.movers) {
@@ -78,6 +78,15 @@ async function installHelpers() {
   T.free = (tx, ty) => !g.map.solidAt(Math.floor(tx), Math.floor(ty));
   T.cam = (x, y, zoom) => { window.__camOv = { x, y, zoom }; };
   T.follow = () => { window.__camOv = null; };
+  // alarm strobe: a red pulse over the picture, driven by game time so captures stay deterministic
+  T.redPulse = (hz = 1.4, amt = 0.5) => {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:50;mix-blend-mode:screen;background:radial-gradient(ellipse at 50% 50%, rgba(255,20,10,0.10) 30%, rgba(255,24,12,0.85) 100%)';
+    document.body.appendChild(d); let t = 0;
+    T.post.push((dt) => { t += dt; d.style.opacity = String(amt * Math.pow(0.5 + 0.5 * Math.cos(t * hz * Math.PI * 2), 2)); });
+  };
+  // aim a tower searchlight at someone (after the game moves it)
+  T.spot = (sl, p, lag = 0.12, dx = 0, dy = 0) => { const P = { x: p.x + dx * 32, y: p.y + dy * 32 }; T.post.push(() => { P.x += (p.x + dx * 32 - P.x) * lag; P.y += (p.y + dy * 32 - P.y) * lag; sl.cx = P.x; sl.cy = P.y; }); };
 }
 
 module.exports = { newSession };

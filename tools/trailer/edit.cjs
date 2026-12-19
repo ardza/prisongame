@@ -23,7 +23,10 @@ const ENC = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '14', '-pix_fmt', '
 
 // grade presets: teal shadows / amber highlights, deep blacks
 const LOOKS = {
-  night: "curves=master='0/0 0.10/0.035 0.5/0.47 0.86/0.86 1/0.97',colorbalance=rs=-0.09:gs=-0.01:bs=0.10:rm=-0.03:bm=0.03:rh=0.07:gh=0.03:bh=-0.05,eq=saturation=0.84:contrast=1.04",
+  // night: lifted mids so the action reads; the deep blacks live in the letterbox and the vignette
+  night: "curves=master='0/0 0.05/0.045 0.22/0.27 0.5/0.6 0.8/0.87 1/0.98',colorbalance=rs=-0.06:gs=-0.01:bs=0.08:rm=-0.02:bm=0.02:rh=0.07:gh=0.03:bh=-0.05,eq=saturation=0.9:contrast=1.02",
+  // alarm: the night lift, but the reds are left alone so the strobe and the alarm vignette read
+  alarm: "curves=master='0/0 0.05/0.045 0.22/0.27 0.5/0.6 0.8/0.87 1/0.98',colorbalance=rs=-0.02:gs=-0.02:bs=0.06:rm=0.02:rh=0.08:gh=0.02:bh=-0.05,eq=saturation=0.95:contrast=1.04",
   day: "curves=master='0/0 0.08/0.03 0.5/0.48 1/0.97',colorbalance=rs=-0.05:bs=0.05:rh=0.07:gh=0.02:bh=-0.06,eq=saturation=0.8:contrast=1.08",
   gold: "curves=master='0/0 0.08/0.03 0.5/0.49 1/0.98',colorbalance=rs=-0.04:bs=0.06:rm=0.05:gm=0.01:bm=-0.04:rh=0.12:gh=0.04:bh=-0.1,eq=saturation=0.95:contrast=1.07",
   interior: "curves=master='0/0 0.09/0.035 0.5/0.48 1/0.97',colorbalance=rs=-0.05:bs=0.06:rh=0.08:gh=0.03:bh=-0.05,eq=saturation=0.85:contrast=1.06",

@@ -13,6 +13,7 @@ const OUT = opt('--out', path.resolve(__dirname, '../../shots/trailer'));
 const URL = opt('--url', 'http://localhost:5187/');
 const FPS = +opt('--fps', 30);
 const STILL = flag('--still');
+const AT = opt('--at', '');  // with --still: comma list of fractions, e.g. 0.1,0.5,0.9
 const ids = args.length ? args : Object.keys(SHOTS);
 
 const ease = (u) => u * u * (3 - 2 * u);
@@ -54,7 +55,11 @@ function camAt(keys, t) {
         if (S.camFn) { const d = await page.evaluate(`(${S.camFn.toString().replace(/^camFn/, 'function')})(${t})`); if (d) c = d; }
         if (c) await page.evaluate(([x, y, z]) => window.__T.cam(x * 32 + 16, y * 32 + 16, z), c);
         await page.evaluate((ms) => window.__cap.step(ms), 1000 / FPS);
-        if (STILL) { if (i === Math.floor(N * (S.stillAt ?? 0.5))) { await s.shoot(path.join(dir, id + '.jpg')); break; } }
+        if (STILL) {
+          const at = AT ? AT.split(',').map(Number) : [S.stillAt ?? 0.5], k = at.findIndex((f) => i === Math.floor(N * f));
+          if (k >= 0) await s.shoot(path.join(dir, id + (AT ? '_' + k : '') + '.jpg'));
+          if (i >= Math.max(...at.map((f) => Math.floor(N * f)))) break;
+        }
         else await s.shoot(path.join(dir, String(i).padStart(5, '0') + '.jpg'));
       }
       console.log(`${s.errors.length ? 'ERR ' : 'ok  '} ${id} ${N} frames ${((Date.now() - t0) / 1000).toFixed(1)}s ${s.errors.join(' | ')}`);

@@ -7,27 +7,40 @@
 const SHOTS = {
   // ───────── Act I: the night ferry ─────────
   ferry_bg: {
-    dur: 5.4, ferry: true,
-    frame(t, dur) { const c = document.getElementById('bg'); c.style.transformOrigin = '22% 78%'; c.style.transform = `scale(${1.0 + 0.07 * (t / dur)})`; },
+    // the title-screen ferry backdrop, framed tight on the ferry with the island's tower lights behind it.
+    // devicePixelRatio is forced to 2 so the canvas is drawn at 2x and the CSS push-in stays sharp.
+    dur: 4.8, ferry: true,
+    frame(t, dur) {
+      if (!window.__dpr2) { window.__dpr2 = 1; Object.defineProperty(window, 'devicePixelRatio', { get: () => 2, configurable: true }); }
+      const c = document.getElementById('bg'), u = t / dur, s = 2.0 + 0.2 * u * (2 - u);
+      c.style.transformOrigin = '136px 685px'; c.style.transform = `scale(${s})`;
+    },
   },
 
   dock: {
-    dur: 8.4, pre: 0.6,
-    cam: [[0, 80.5, 104.2, 1.7], [2.2, 80.2, 103.2, 1.9], [8.4, 81.6, 100.9, 3.3]],
+    // off the boat in a line, up the dock in the rain, to the man waiting under the lamp
+    dur: 7.6, pre: 0.2,
+    cam: [[0, 77.0, 103.4, 2.05], [2.4, 76.4, 102.9, 2.3], [6.6, 73.9, 100.6, 3.6], [7.6, 73.8, 100.5, 3.68]],
     setup() {
       const T = window.__T, g = T.g;
       T.setTime(1415); T.calm(); g.escape = () => {};
       for (const p of g.people) if (p.kind !== 'player') p.hidden = true;
-      const pl = T.place(g.player, 76.2, 103.3, 0);
-      const j = T.place(g.npc('jonah'), 75.0, 103.8, 0);
-      const r = T.place(g.npc('rourke'), 79.6, 102.4, Math.PI); r.flashlight = true;
-      const cw = T.place(g.npc('calloway'), 82.6, 100.8, Math.PI);
+      const cw = T.place(g.npc('calloway'), 73.5, 100.4, Math.PI / 2 - 0.5);
       const gs = g.people.filter((p) => p.kind === 'guard' && !p.key).slice(0, 2);
-      T.place(gs[0], 78.2, 101.3, Math.PI / 2); gs[0].flashlight = true;
-      T.place(gs[1], 83.4, 101.9, Math.PI); gs[1].flashlight = true;
-      T.walk(pl, [[78.0, 102.7], [80.6, 101.2]], 22, 0);
-      T.walk(j, [[77.0, 103.2], [79.5, 101.7]], 20, 0);
-      T.walk(r, [[80.8, 102.6]], 18, Math.PI);
+      const lamp = T.place(gs[0], 75.6, 101.0, Math.PI * 0.62); lamp.flashlight = true;
+      const r = T.place(g.npc('rourke'), 78.4, 104.2, Math.PI); r.flashlight = true;
+      const pl = T.place(g.player, 78.4, 104.2, Math.PI);
+      const j = T.place(g.npc('jonah'), 78.4, 104.2, Math.PI);
+      const g2 = T.place(gs[1], 78.4, 104.2, Math.PI); g2.flashlight = true;
+      // the line steps off the boat one by one (hidden under the hull until their turn)
+      const line = [[r, 0.0, [[77.4, 104.0], [75.2, 102.6], [74.6, 101.7]], -Math.PI / 2 - 0.3],
+        [pl, 0.7, [[77.4, 104.1], [75.6, 103.2], [74.4, 102.3]], -Math.PI / 2 - 0.5],
+        [j, 1.4, [[77.4, 104.2], [76.0, 103.7], [75.2, 103.0]], -Math.PI / 2 - 0.6],
+        [g2, 2.1, [[77.4, 104.3], [76.6, 104.0]], Math.PI]];
+      for (const [p] of line) p.hidden = true;
+      let t = 0;
+      T.tickers.push((dt) => { t += dt; for (const [p, at, pts, end] of line) if (t >= at && t - dt < at) { p.hidden = false; T.walk(p, pts, 38, end); } });
+      T.tickers.push(() => { r.flashlight = g2.flashlight = lamp.flashlight = true; });
       void cw;
     },
   },
@@ -98,8 +111,8 @@ const SHOTS = {
 
   // ───────── Act III: the yard turns ─────────
   standoff: {
-    dur: 3.8, pre: 0.3,
-    cam: [[0, 47.6, 50.6, 2.4], [3.8, 47.6, 50.4, 2.95]],
+    dur: 4.4, pre: 0.3,
+    cam: [[0, 47.6, 50.8, 2.15], [4.4, 47.6, 50.3, 3.7]],
     setup() {
       const T = window.__T, g = T.g;
       T.setTime(900, 1); T.calm();
@@ -149,17 +162,26 @@ const SHOTS = {
   },
 
   hoops: {
-    dur: 2.8, pre: 2.5,
-    cam: [[0, 73.0, 51.0, 2.9], [2.8, 73.6, 51.0, 3.2]],
+    // Gaff takes it to the rim and buries it: the drive and the jumper are the game's own hoops AI,
+    // only the target spot and the outcome are pinned so the shot always drops
+    dur: 3.6, pre: 0.15,
+    cam: [[0, 72.2, 50.3, 2.8], [3.6, 74.1, 50.7, 3.55]],
     setup() {
-      const T = window.__T, g = T.g;
+      const T = window.__T, g = T.g, H = g.hoops;
       T.setTime(880, 1); T.calm();
       const pool = T.inmates().slice(0, 3); const gf = g.npc('gaff');
       const picks = [pool[0], gf, pool[1]];
       for (const p of picks) { p.x = 72 * 32; p.y = 51 * 32; }
-      g.player.x = 70.5 * 32; g.player.y = 49 * 32;
-      g.hoops.start('pickup', { kind: 'cash', amt: 20, mult: 1, offered: false, pre: [0, 0], post: [0, 0], book: 'Gaff' }, picks);
-      const opp = g.hoops.players.find((h) => h.p === gf); if (opp) g.hoops.give(opp);
+      g.player.x = 71.2 * 32; g.player.y = 51.4 * 32;
+      H.start('pickup', { kind: 'cash', amt: 20, mult: 1, offered: false, pre: [0, 0], post: [0, 0], book: 'Gaff' }, picks);
+      H.npcShoot = function (h) { this.shoot(h, 'swish'); };
+      const opp = H.players.find((h) => h.p === gf);
+      gf.speed = 92;
+      T.place(gf, 69.0, 49.3, 0, false);
+      H.give(opp); opp.tx = 73.7 * 32; opp.ty = 50.9 * 32; H.banner.t = 0;
+      // his man and the other two start where the drive goes past them
+      const others = H.players.filter((h) => !h.me && h !== opp);
+      others.forEach((h, i) => { h.p.x = (71.4 + i * 1.2) * 32; h.p.y = (50.0 + i * 1.6) * 32; });
       const w = T.inmates().slice(5, 17);
       w.forEach((p, i) => T.place(p, 68.8 + i * 0.75, 46.3 + (i % 2) * 0.5, Math.PI / 2));
     },
@@ -304,26 +326,62 @@ const SHOTS = {
   },
 
   chase: {
-    dur: 2.8, pre: 0.6,
-    cam: [[0, 60, 63.2, 2.2], [2.8, 54.5, 63.2, 2.45]],
+    // the run along the north wall: caught in the tower light, four screws on his heels
+    dur: 2.6, pre: 0.4,
+    camFn(t) {
+      const p = window.__T.g.player, P = window.__cc || (window.__cc = { x: p.x / 32 + 1.2, y: p.y / 32 - 0.6 });
+      P.x += (p.x / 32 + 1.2 - P.x) * 0.2; P.y += (p.y / 32 - 0.6 - P.y) * 0.2;
+      return [P.x, P.y, 2.75 + t * 0.06];
+    },
     setup() {
       const T = window.__T, g = T.g;
       T.setTime(70, 1);
-      T.place(g.player, 60, 63.4, Math.PI);
-      T.walk(g.player, [[50, 63.4]], 110, Math.PI);
-      const gs = T.guards().slice(0, 3);
-      gs.forEach((q, i) => { T.place(q, 64.5 + i * 1.3, 62.8 + i * 0.6, Math.PI); q.flashlight = true; T.walk(q, [[52 + i, 63.0 + i * 0.4]], 100); });
-      let t = 0; T.tickers.push((dt) => { t += dt; g.alarm = 2; if (t > 0.3 && t - dt <= 0.3) T.bark(gs[0], 'Runner! Wall side!', 2.4); });
+      for (const q of T.guards()) if (Math.hypot(q.x / 32 - 70, q.y / 32 - 9) < 22) q.hidden = true;
+      T.place(g.player, 64.6, 9.0, 0);
+      T.walk(g.player, [[78.5, 9.0]], 150, 0);
+      const gs = T.guards().slice(0, 4);
+      const st = [[61.4, 8.7], [60.3, 9.2], [59.2, 8.5], [58.0, 9.1]];
+      gs.forEach((q, i) => { T.place(q, st[i][0], st[i][1], 0); q.gstate = 'chase'; q.alert = 1; T.walk(q, [[76 - i * 1.3, st[i][1]]], 146 - i * 3); });
+      T.tickers.push(() => { for (const q of gs) { q.flashlight = true; q.act = undefined; } });
+      const sl = g.searchlights.reduce((a, b) => (Math.hypot(b.x / 32 - 85, b.y / 32 - 8) < Math.hypot(a.x / 32 - 85, a.y / 32 - 8) ? b : a));
+      sl.r = 3.2 * 32; T.spot(sl, g.player, 0.2, 0.6, -0.2);
+      T.redPulse(1.5, 0.36);
+      let t = 0; T.tickers.push((dt) => { t += dt; g.alarm = 2; if (t > 0.45 && t - dt <= 0.45) T.bark(gs[0], 'Runner! North wall!', 2.2); });
     },
   },
 
   escape_wall: {
-    dur: 3.2, pre: 0.6,
-    cam: [[0, 50, 64, 2.2], [3.2, 50, 64, 2.8]],
+    // up and over: he hits the north wall at a run, goes up the face on the rope and drops out of the light
+    dur: 3.4, pre: 0.3,
+    cam: [[0, 78.6, 8.0, 2.7], [3.4, 79.3, 7.0, 3.05]],
     setup() {
-      const T = window.__T, g = T.g;
-      T.setTime(60, 1); g.flags.grappled = true; g.player.x = 50 * 32 + 16; g.player.y = 64 * 32 + 26;
-      g.escape('wall');
+      const T = window.__T, g = T.g, pl = g.player;
+      T.setTime(70, 1);
+      for (const q of T.guards()) if (Math.hypot(q.x / 32 - 75, q.y / 32 - 9) < 22) q.hidden = true;
+      const BASE = 8.9, CLIMB = [0.9, 2.3], LIFT = 2.1 * 32;
+      T.place(pl, 76.4, BASE, 0);
+      T.walk(pl, [[79.0, BASE]], 130, -Math.PI / 2);
+      const gs = T.guards().slice(0, 3);
+      const st = [[70.8, 8.8], [69.6, 9.2], [68.3, 8.6]];
+      gs.forEach((q, i) => { T.place(q, st[i][0], st[i][1], 0); q.gstate = 'chase'; q.alert = 1; T.walk(q, [[77.4 - i * 1.3, 8.8 + (i % 2) * 0.35]], 100, -Math.PI / 2 + 0.35); });
+      T.tickers.push(() => { for (const q of gs) { q.flashlight = true; q.act = undefined; } });
+      const sl = g.searchlights.reduce((a, b) => (Math.hypot(b.x / 32 - 85, b.y / 32 - 8) < Math.hypot(a.x / 32 - 85, a.y / 32 - 8) ? b : a));
+      sl.r = 3.0 * 32; T.spot(sl, pl, 0.08, 0, -0.6);
+      T.redPulse(1.5, 0.36);
+      let t = 0, over = false;
+      T.tickers.push((dt) => { t += dt; g.alarm = 2; if (t > 1.7 && t - dt <= 1.7) T.bark(gs[0], 'He\'s over! He\'s over the wall!', 2.0); });
+      // the climb: his feet stay on the gravel line for draw order, the body rides up the wall face (anim offset,
+      // pre-divided by the per-frame decay updateAnim applies), then he drops out on the far side and runs for the sea
+      T.post.push((dt) => {
+        if (t < CLIMB[0]) return;
+        if (t < CLIMB[1]) {
+          const u = (t - CLIMB[0]) / (CLIMB[1] - CLIMB[0]), e = u * u * (3 - 2 * u);
+          pl.dir = -Math.PI / 2; pl.act = 'rattle'; pl.moving = true; pl.walk += dt * 5;
+          if (pl.anim) pl.anim.oy = -LIFT * e / Math.exp(-dt * 16);
+          return;
+        }
+        if (!over) { over = true; pl.act = undefined; T.place(pl, 79.0, 6.1, -Math.PI / 2); T.walk(pl, [[79.4, 5.2], [81.0, 3.6]], 150, -Math.PI / 4); }
+      });
     },
   },
 
