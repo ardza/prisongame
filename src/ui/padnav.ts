@@ -7,6 +7,7 @@
  * those exactly like keyboard keys. Whenever a UI screen is on top it drives that screen instead
  * and writes nothing into Input, so presses never leak between UI and game.
  */
+import { focusMoved } from './uisound';
 import { pads, B } from '../core/gamepad';
 import type { Input } from '../core/input';
 import { setDevice, usingPad, pt, glyphCss, setGlyphPref, GlyphPref, onDeviceChange } from './glyphs';
@@ -88,6 +89,7 @@ function defaultFocus(list: HTMLElement[]): HTMLElement | null {
 
 function setFocus(e: HTMLElement | null, scroll = true) {
   if (focusEl && focusEl !== e) focusEl.classList.remove('padfocus');
+  if (e && e !== focusEl) focusMoved(e);
   focusEl = e;
   if (!e) { tooltip(null); return; }
   e.classList.add('padfocus');

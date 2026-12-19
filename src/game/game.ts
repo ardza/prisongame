@@ -1,3 +1,4 @@
+import { cue } from '../ui/uisound';
 import { writeSave, SlotId } from './saves';
 import { WorldMap, TILE, MAP_W, MAP_H, T, Door, Obj, Room, PERIM } from '../world/map';
 import { findPath } from '../world/pathfind';
@@ -169,8 +170,9 @@ export class Game {
       if (k >= 0) { this.stash.push(this.inv[k]!); this.notify(`${ITEMS[this.inv[k]!].name} moved to your cell desk to make room.`); this.inv[k] = null; i = k; }
     }
     if (i < 0) { if (this.stash.length < 12) { this.stash.push(id); this.notify(`${ITEMS[id].name} sent to your cell desk (pockets full).`); return true; } this.notify('Your pockets are full.', 'warn'); return false; }
-    this.inv[i] = id; return true;
+    this.inv[i] = id; if (!this.quietGive) cue('pickup'); return true;
   }
+  private quietGive = false;
   take(id: string) { const i = this.inv.indexOf(id); if (i >= 0) { this.inv[i] = null; return true; } return false; }
   notify(msg: string, kind: Notice = 'info') { this.ui.notify(msg, kind); }
   relOf(k: string) { return this.rels[k] || 0; }
@@ -826,7 +828,8 @@ export class Game {
     const why = this.canCraft(r, bench); if (why) return this.notify(why, 'warn');
     this.action('Crafting', 3, () => {
       for (const n of r.needs) this.take(n);
-      this.give(r.out);
+      this.quietGive = true; this.give(r.out); this.quietGive = false;
+      cue('craft');
       this.notify(`Crafted: ${ITEMS[r.out].name}`, 'good');
       if (r.out === 'cutters' || r.out === 'grapple') this.unlockPlan('wall');
       if (r.out === 'keycopy') this.unlockPlan('disguise');
@@ -1173,7 +1176,7 @@ export class Game {
     this.hoops.load(s.yd?.hoops); this.peck.load(s.yd?.peck);
     this.pop.load(s.pop);
   }
-  autosave(label = 'Autosave') { if (!this.ended) writeSave('auto', this.serialize(), label); }
+  autosave(label = 'Autosave') { if (!this.ended && writeSave('auto', this.serialize(), label)) cue('save'); }
   /** why a manual save isn't allowed right now, or null if it is */
   saveBlocked(): string | null {
     if (this.ended) return 'The game is over.';
@@ -1183,7 +1186,7 @@ export class Game {
     if (this.player.ko > 0) return 'Can\'t save while you\'re out cold.';
     return null;
   }
-  saveTo(slot: SlotId): boolean { if (this.saveBlocked()) return false; return writeSave(slot, this.serialize(), 'Manual save'); }
+  saveTo(slot: SlotId): boolean { if (this.saveBlocked()) return false; const ok = writeSave(slot, this.serialize(), 'Manual save'); if (ok) cue('save'); return ok; }
   /** game over. Other systems (riots, hits, executions) call this with a short cause: "stabbed in the shower". */
   die(cause: string) {
     if (this.ended) return;

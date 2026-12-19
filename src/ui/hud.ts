@@ -1,5 +1,6 @@
 import { el, fmtTime, clamp } from '../core/util';
 import { clean } from '../core/profanity';
+import { cue, cuedRecently, typeTick } from './uisound';
 import type { Game, UIHooks, Notice } from '../game/game';
 import type { Person } from '../game/person';
 import { ITEMS, RECIPES, BACKSTORIES } from '../data/items';
@@ -127,6 +128,7 @@ export class HUD implements UIHooks {
   notify(msg: string, kind: Notice = 'info') {
     msg = clean(msg);
     const tip = msg.startsWith('Tip: ');
+    if (!cuedRecently()) cue(kind === 'warn' ? 'error' : kind);
     const n = el('div', `note ${kind}${tip ? ' tip' : ''}`, tip ? `<b>TIP</b>${msg.slice(5)}` : msg);
     // the same line twice in a row (e.g. two quick period changes) just refreshes the old one
     const last = this.notes.lastElementChild as HTMLElement | null;
@@ -153,9 +155,15 @@ export class HUD implements UIHooks {
   }
 
   onClose: () => void = () => {};
-  closeModal() { if (this.modal) { this.modal.remove(); this.modal = null; this.onClose(); } this.dlgKeys = null; if (this.game) this.game.inMenu = false; }
-  private openModal(node: HTMLElement, back = true) {
+  private modalSfx: 'panel' | 'pause' | null = null;
+  closeModal() {
+    if (this.modal && this.modalSfx) { cue(this.modalSfx === 'pause' ? 'pauseOut' : 'close'); }
+    this.modalSfx = null;
+    if (this.modal) { this.modal.remove(); this.modal = null; this.onClose(); } this.dlgKeys = null; if (this.game) this.game.inMenu = false; }
+  private openModal(node: HTMLElement, back = true, sound: 'panel' | 'pause' | null = null) {
+    this.modalSfx = null; // replacing a modal is not a close
     this.closeModal();
+    if (sound) { cue(sound === 'pause' ? 'pauseIn' : 'open'); this.modalSfx = sound; }
     const wrap = back ? el('div', 'modal-back') : el('div', '');
     if (!back) wrap.style.cssText = 'position:absolute;inset:0;';
     wrap.appendChild(node);
@@ -182,7 +190,7 @@ export class HUD implements UIHooks {
       const text = clean(typeof node.text === 'function' ? node.text(g) : node.text);
       body.innerHTML = `<div class="who">${nm}<small>${title}</small></div>`;
       const tx = el('div', 'txt'); body.appendChild(tx);
-      let i = 0; const typer = setInterval(() => { i += 2; tx.textContent = text.slice(0, i); if (i >= text.length) clearInterval(typer); }, 12);
+      let i = 0; const typer = setInterval(() => { i += 2; tx.textContent = text.slice(0, i); typeTick(text, i); if (i >= text.length) clearInterval(typer); }, 12);
       tx.onclick = () => { i = text.length; tx.textContent = text; clearInterval(typer); };
       const opts = el('div', 'opts'); body.appendChild(opts);
       const list = (node.options || [{ text: 'Leave.', next: null }]).filter((o) => !o.if || o.if(g));
@@ -293,7 +301,7 @@ export class HUD implements UIHooks {
       p.appendChild(c);
     };
     render();
-    this.openModal(p);
+    this.openModal(p, true, 'panel');
   }
 
   stash(g: Game) {
@@ -310,7 +318,7 @@ export class HUD implements UIHooks {
       a.appendChild(ga); b.appendChild(gb); two.append(a, b); p.appendChild(two);
     };
     render();
-    this.openModal(p);
+    this.openModal(p, true, 'panel');
   }
 
   // ───────── inventory & crafting ─────────
@@ -359,7 +367,7 @@ export class HUD implements UIHooks {
       two.append(a, b); p.appendChild(two);
     };
     render();
-    this.openModal(p);
+    this.openModal(p, true, 'panel');
   }
 
   // ───────── journal ─────────
@@ -410,7 +418,7 @@ export class HUD implements UIHooks {
       p.appendChild(c);
     };
     render();
-    this.openModal(p);
+    this.openModal(p, true, 'panel');
   }
 
   // ───────── map ─────────
@@ -453,14 +461,14 @@ export class HUD implements UIHooks {
     c.strokeStyle = '#000'; c.lineWidth = 1.5; c.stroke();
     wrap.appendChild(cv); p.appendChild(wrap);
     p.appendChild(el('div', 'desc', '<span style="color:#ff9a8a">Red</span> = restricted areas. Being seen there without a disguise draws guards.'));
-    this.openModal(p);
+    this.openModal(p, true, 'panel');
   }
 
   // ───────── pause ─────────
   pause(g: Game, settings: () => void) {
     const p = el('div', 'panel'); p.style.minWidth = '360px';
     p.innerHTML = '<h2>Paused</h2>';
-    const add = (t: string, f: () => void, primary = false) => { const b = el('button', 'btn' + (primary ? ' primary' : ''), t); b.style.cssText = 'display:block;width:100%;margin:8px 0'; b.onclick = f; p.appendChild(b); };
+    const add = (t: string, f: () => void, primary = false) => { const b = el('button', 'btn' + (primary ? ' primary' : ''), t); b.style.cssText = 'display:block;width:100%;margin:8px 0'; b.onclick = () => { if (t !== 'Resume') this.modalSfx = null; f(); }; p.appendChild(b); };
     add('Resume', () => this.closeModal(), true);
     const why = g.saveBlocked();
     add(why ? `Save game — ${why}` : 'Save game', () => {
@@ -472,7 +480,7 @@ export class HUD implements UIHooks {
     add('Load game', () => { this.closeModal(); slotPicker(this.root, 'load', (s) => this.onLoad(s), () => this.pause(g, settings), padConfirm); });
     add('Settings', () => { this.closeModal(); settings(); });
     add('Quit to main menu', () => { g.autosave(); this.closeModal(); this.onQuit(); });
-    this.openModal(p);
+    this.openModal(p, true, 'pause');
     this.modal!.appendChild(el('div', 'keys', controlsHint())); // the controls are always a pause away
   }
 }

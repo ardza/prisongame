@@ -41,11 +41,11 @@ export type SfxPicks = Partial<Record<SfxEvent, SfxVariant>>;
 /** Default sfx volume for the settings menu (settings.sfxVolume). */
 export const DEFAULT_SFX_VOLUME = 0.8;
 
-/** Placeholder picks until the owner chooses in the sound lab. */
+/** The owner's picks from the sound lab (2026-12-19). */
 export const DEFAULT_PICKS: Record<SfxEvent, SfxVariant> = {
-  hover: 'A', click: 'B', back: 'A', tab: 'B', open: 'A', close: 'A',
-  error: 'A', info: 'A', good: 'A', bad: 'A', pickup: 'A', craft: 'A',
-  type: 'B', save: 'A', slider: 'A', pauseIn: 'A', pauseOut: 'A',
+  hover: 'B', click: 'A', back: 'A', tab: 'B', open: 'C', close: 'A',
+  error: 'D', info: 'D', good: 'A', bad: 'C', pickup: 'B', craft: 'C',
+  type: 'A', save: 'B', slider: 'C', pauseIn: 'A', pauseOut: 'A',
 };
 
 /** Minimum gap between two plays of the same event, so a held key or a fast cursor doesn't machine-gun. */

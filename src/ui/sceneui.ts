@@ -1,4 +1,5 @@
 /** DOM overlay for in-engine cutscenes: letterbox bars, subtitles, fades, title and document cards. */
+import { typeTick } from './uisound';
 import { pt } from './glyphs';
 import { clean } from '../core/profanity';
 
@@ -95,7 +96,7 @@ export class SceneUI {
     this.subEl.classList.add('on');
     const head = name ? `<b>${esc(name)}</b>` : '';
     let i = 0;
-    const tick = () => { i = Math.min(text.length, i + 2); this.subEl.innerHTML = head + esc(text.slice(0, i)); if (i >= text.length) clearInterval(this.typer); };
+    const tick = () => { i = Math.min(text.length, i + 2); this.subEl.innerHTML = head + esc(text.slice(0, i)); typeTick(text, i); if (i >= text.length) clearInterval(this.typer); };
     tick();
     this.typer = window.setInterval(tick, 18);
   }

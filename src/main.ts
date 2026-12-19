@@ -11,6 +11,8 @@ import { arrivalScene } from './game/scenes';
 import { initPad, padConfirm, padSettingsRows, padSwallow } from './ui/padnav';
 import { pt } from './ui/glyphs';
 import { setProfanityFilter, clean } from './core/profanity';
+import { sfx, DEFAULT_SFX_VOLUME } from './core/sfx';
+import { installUISound } from './ui/uisound';
 import { playStudioIntro, shouldPlayStudioIntro, introSettingRow } from './ui/intro';
 
 const ui = document.getElementById('ui')!;
@@ -21,6 +23,9 @@ const settings = { zoom: 2, ...JSON.parse(localStorage.getItem('greywater_settin
 const saveSettings = () => localStorage.setItem('greywater_settings', JSON.stringify(settings));
 if (typeof settings.profanityFilter !== 'boolean') settings.profanityFilter = false; // OFF by default
 setProfanityFilter(settings.profanityFilter);
+if (typeof settings.sfxVolume !== 'number') settings.sfxVolume = DEFAULT_SFX_VOLUME;
+sfx.setVolume(settings.sfxVolume);
+installUISound(); (window as any).__sfx = sfx; // test hook
 const ADVISORY_KEY = 'greywater_advisory_seen';
 
 let bg: MenuBackground | null = null;
@@ -51,7 +56,7 @@ function mainMenu() {
   add('Credits', '', credits);
   add('Quit', '', () => { window.close(); });
   m.appendChild(btns);
-  m.appendChild(el('div', 'menu-foot', '<span>v0.1 · Pre-alpha build</span><span>Sound: coming later</span>'));
+  m.appendChild(el('div', 'menu-foot', '<span>v0.1 · Pre-alpha build</span><span>Ardza Studios</span>'));
   ui.appendChild(m);
 }
 
@@ -61,7 +66,7 @@ function settingsPanel(back: () => void) {
   p.innerHTML = `<h2>Settings</h2>
     <div class="settings-row"><span>Camera zoom</span><input type="range" min="1.25" max="3.5" step="0.25" value="${settings.zoom}" id="zoom"></div>
     <div class="settings-row"><span>Fullscreen</span><button class="btn" id="fs">Toggle</button></div>
-    <div class="settings-row"><span>Audio</span><span style="color:var(--ink-dim)">Coming in a later build</span></div>
+    <div class="settings-row"><span>Sound effects</span><input type="range" min="0" max="1" step="0.05" value="${settings.sfxVolume}" id="sfxvol"></div>
     <div class="settings-row"><span>Profanity filter <small style="display:block;color:var(--ink-dim);font-size:12px;letter-spacing:0">Masks swearing and slurs in everything you read</small></span><button class="btn" id="prof">${settings.profanityFilter ? 'On' : 'Off'}</button></div>
     <div class="settings-row"><span>Content advisory</span><button class="btn" id="adv">View</button></div>
     <div class="settings-row"><span>Delete all saved games</span><button class="btn" id="del">Delete</button></div>
@@ -69,6 +74,7 @@ function settingsPanel(back: () => void) {
   wrap.appendChild(p); ui.appendChild(wrap);
   p.querySelector('#del')!.parentElement!.before(introSettingRow(settings, saveSettings));
   p.querySelector('#done')!.parentElement!.before(padSettingsRows(saveSettings));
+  (p.querySelector('#sfxvol') as HTMLInputElement).oninput = (e) => { settings.sfxVolume = parseFloat((e.target as HTMLInputElement).value); sfx.setVolume(settings.sfxVolume); saveSettings(); };
   (p.querySelector('#zoom') as HTMLInputElement).oninput = (e) => { settings.zoom = parseFloat((e.target as HTMLInputElement).value); saveSettings(); if (running) running.renderer.cam.zoom = settings.zoom; };
   const prof = p.querySelector('#prof') as HTMLButtonElement;
   prof.addEventListener('click', () => { settings.profanityFilter = !settings.profanityFilter; prof.textContent = settings.profanityFilter ? 'On' : 'Off'; setProfanityFilter(settings.profanityFilter); saveSettings(); });
@@ -181,7 +187,7 @@ function startGame(profile: Profile, save?: any) {
     }));
     game.autosave('Arrival');
   }
-  (window as any).__game = game; (window as any).__renderer = renderer; // test hooks (Playwright perf / screenshots)
+  (window as any).__game = game; (window as any).__renderer = renderer; (window as any).__sfx = sfx; // test hooks (Playwright perf / screenshots)
 }
 
 const boot = () => { mainMenu(); if (!localStorage.getItem(ADVISORY_KEY)) advisory(() => {}); };
