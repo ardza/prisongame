@@ -53,6 +53,7 @@ export class HUD implements UIHooks {
     this.hud = el('div', 'hud');
     this.keys.innerHTML = controlsHint();
     this.objectives.classList.add('clickable');
+    this.hotbar.classList.add('clickable'); // click a slot to use it, right-click to drop it
     this.objectives.addEventListener('click', () => this.toggleMissions());
     this.hud.append(this.sleepfx, this.vitals, this.objectives, this.heat, this.hotbar, this.prompt, this.notes, this.busyEl, this.keys);
     root.appendChild(this.hud);
@@ -67,7 +68,7 @@ export class HUD implements UIHooks {
     const pct = ((t - p.from) / (p.to - p.from)) * 100;
     const lowc = (v: number, c: string) => (v < 25 ? '#d4503f' : c);
     const sent = g.sentence > 0 ? `${g.sentence}d left` : 'Release due';
-    this.vitals.innerHTML = `<div class="hrow"><div class="time">${fmtTime(t)}</div><div class="when"><div class="day">${DAYS[g.day % 7].slice(0, 3)} · Day ${g.day}</div><div class="period">${p.name}</div></div></div><div class="pbar"><i style="width:${pct}%"></i></div>`
+    this.vitals.innerHTML = `<div class="hrow"><div class="time">${fmtTime(t)}</div><div class="when"><div class="day">${DAYS[g.day % 7].slice(0, 3)} · Day ${g.day}</div><div class="period">${p.name}</div></div></div><div class="pbar"><i style="width:${pct}%"></i></div>${(() => { const r = g.roomOf(g.player); const restricted = !!(r as any)?.restricted; return r ? `<div class="where${restricted ? ' off' : ''}">${r.name}${restricted ? ' · off-limits' : ''}</div>` : ''; })()}`
       + `<div class="dials">${dial('Health', g.player.hp, lowc(g.player.hp, '#c75b5b'), ICON.health)}${dial('Hunger', g.needs.hunger, lowc(g.needs.hunger, '#d9a24a'), ICON.hunger)}${dial('Energy', g.needs.energy, lowc(g.needs.energy, '#6fa6c9'), ICON.energy)}${dial('Hygiene', g.needs.hygiene, lowc(g.needs.hygiene, '#7fbfb0'), ICON.hygiene)}${dial('Mood', g.needs.mood, lowc(g.needs.mood, '#b38fd6'), ICON.mood)}</div>`
       + `<div class="money"><span><i class="cash-ico"></i>$${g.money}</span><span class="stats">${sent} · ${pt('<kbd>C</kbd>', '{create}')} file</span></div>`;
     this.heat.innerHTML = g.heat > 1 ? `<span style="color:${g.heat > 50 ? '#d4503f' : '#e0a43a'}">Guard heat</span><div class="tr"><i style="width:${g.heat}%"></i></div>` : '';
@@ -103,7 +104,8 @@ export class HUD implements UIHooks {
       this.hotbar.innerHTML = '';
       g.inv.forEach((id, i) => {
         const s = el('div', 'slot' + (id && ITEMS[id].contraband ? ' contra' : '') + (id === 'uniform' && g.disguised ? ' worn' : ''));
-        s.innerHTML = `<span class="k">${i + 1}</span>` + (id ? `<img src="${itemIcon(id)}" title="${ITEMS[id].name}">` : '');
+        s.innerHTML = `<span class="k">${i + 1}</span>` + (id ? `<img src="${itemIcon(id)}" title="${ITEMS[id].name} (click: use · right-click: drop)">` : '');
+        if (id) { s.onclick = () => g.useSlot(i); s.oncontextmenu = (e) => { e.preventDefault(); g.dropSlot(i); }; }
         this.hotbar.appendChild(s);
       });
     }
@@ -346,7 +348,7 @@ export class HUD implements UIHooks {
         d.innerHTML = `<h3 style="margin-top:16px">${it.name}${it.contraband ? ' <span style="color:var(--red);font-size:12px">· CONTRABAND</span>' : ''}</h3>${it.desc}`;
         const row = el('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:10px';
         const use = el('button', 'btn', sel === 'uniform' ? (g.disguised ? 'Take off' : 'Wear') : 'Use'); use.onclick = () => { const i = g.inv.indexOf(sel); this.closeModal(); g.useSlot(i); };
-        const drop = el('button', 'btn', 'Drop'); drop.onclick = () => { if (ITEMS[sel!].story) return g.notify('You can\'t throw that away.'); if (sel === 'uniform' && g.disguised) g.useSlot(g.inv.indexOf('uniform')); g.take(sel!); sel = null; render(); };
+        const drop = el('button', 'btn', 'Drop on floor'); drop.onclick = () => { if (ITEMS[sel!].story) return g.notify('You can\'t throw that away.'); g.dropSlot(g.inv.indexOf(sel!)); sel = null; render(); };
         row.append(use, drop); d.appendChild(row);
       } else d.innerHTML = '<p style="margin-top:16px">Select an item. Red corners mark contraband — guards will confiscate it if they frisk you. Stash things in your cell desk.</p>';
       a.appendChild(d);

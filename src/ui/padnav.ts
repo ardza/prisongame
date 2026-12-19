@@ -399,9 +399,11 @@ function gameplay(dt: number, r: { game: any; hud: any; renderer: any }) {
   if (pads.hit(B.SELECT)) P.add('j');
   if (pads.hit(B.TOUCHPAD)) P.add('m');
   if (pads.hit(B.DOWN)) P.add('o'); // D-pad down toggles the Missions dropdown
+  let dropNow = false;
   if (pads.hit(B.EAST)) {
     if (g.scene?.active) P.add('escape'); // skip cutscene
     else if (g.player?.sleeping) P.add('e'); // wake
+    else dropNow = true; // Circle drops the selected hotbar item
   }
   // hotbar: L1/R1 or D-pad left/right pick a slot, D-pad up uses it
   const inv: (string | null)[] = g.inv || [];
@@ -414,6 +416,7 @@ function gameplay(dt: number, r: { game: any; hud: any; renderer: any }) {
     showHotLabel(r.hud, inv[hotSel]);
   }
   if (pads.hit(B.UP)) P.add(String(hotSel + 1));
+  if (dropNow && inv[hotSel] && typeof g.dropSlot === 'function') { g.dropSlot(hotSel); showHotLabel(r.hud, null); }
   // right stick: zoom (y); R3 resets
   if (Math.abs(pads.right.y) > 0) input.wheel += pads.right.y * dt * 5;
   if (pads.hit(B.R3)) input.wheel += (r.renderer.cam.zoom - 2) / 0.25;
@@ -423,7 +426,7 @@ function showHotLabel(hud: any, id: string | null) {
   if (!hotLabel) { hotLabel = document.createElement('div'); hotLabel.className = 'pad-hotlabel'; document.body.appendChild(hotLabel); }
   const slot = hud?.hotbar?.children?.[hotSel] as HTMLElement | undefined;
   const name = slot?.querySelector('img')?.getAttribute('title') || (id ? id : 'Empty slot');
-  hotLabel.innerHTML = `${name} ${pt('', '· {dup} use')}`;
+  hotLabel.innerHTML = `${name} ${pt('', id ? '· {dup} use · {circle} drop' : '')}`;
   if (slot) { const rr = slot.getBoundingClientRect(); hotLabel.style.left = `${rr.left + rr.width / 2}px`; hotLabel.style.top = `${rr.top - 30}px`; }
   hotLabel.classList.add('on'); hotLabelT = 1.6;
 }

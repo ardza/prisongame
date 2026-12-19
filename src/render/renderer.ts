@@ -6,6 +6,7 @@ import { FloorBaker, CH, WALL_B0, WALL_B1, PERIM_B0, PERIM_B1 } from './floorbak
 import { drawProp, drawDeco, drawWallDeco } from './props';
 import { drawActor, personSortKey } from './people';
 import { drawDropBag, drawDropPulse } from '../ui/factionsui';
+import { itemIcon } from '../ui/icons';
 import { pushHoops, drawHoopsScreen } from '../ui/hoopsui';
 import { fx } from './fx';
 import { pushRiotDrawables, drawRiotLit, drawRiotScreen } from './riotfx';
@@ -93,6 +94,7 @@ export class Renderer {
       list.push({ k: personSortKey(per), f: () => drawActor(ctx, per, g, this.t) });
     }
     if (g.uw?.drop) list.push({ k: g.uw.drop.y, f: () => drawDropBag(ctx, g) });
+    for (const it of g.ground) if (it.x >= x0 * TILE - 32 && it.x <= (x1 + 1) * TILE + 32 && it.y >= y0 * TILE - 32 && it.y <= (y1 + 1) * TILE + 32) list.push({ k: it.y - 6, f: () => drawGroundItem(ctx, it, this.t) });
     pushRiotDrawables(list, ctx, g);
     if (g.hoops) pushHoops(list, ctx, g);
     pushPopDrawables(ctx, g, list, x0, x1, y0, y1);
@@ -598,4 +600,19 @@ export class Renderer {
 function hexA(hex: string, a: number) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+// ── items dropped on the floor: the inventory icon lying flat, with a contact shadow and a slow glint so it reads as pick-up-able
+const groundImgs: Record<string, HTMLImageElement> = {};
+function drawGroundItem(ctx: CanvasRenderingContext2D, it: { id: string; x: number; y: number }, t: number) {
+  let img = groundImgs[it.id];
+  if (!img) { img = groundImgs[it.id] = new Image(); img.src = itemIcon(it.id); }
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath(); ctx.ellipse(it.x, it.y + 3, 7, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+  if (img.complete && img.naturalWidth) ctx.drawImage(img, it.x - 8, it.y - 11, 16, 16);
+  const a = 0.25 + 0.25 * Math.sin(t * 3 + it.x * 0.1);
+  ctx.strokeStyle = `rgba(255, 214, 120, ${a})`; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.ellipse(it.x, it.y + 3, 9, 3.4, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
 }

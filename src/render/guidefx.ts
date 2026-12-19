@@ -1,3 +1,4 @@
+import { textScale } from '../ui/textscale';
 // Greywater — objective pointer. A small amber chevron over the current objective; when it is
 // off-screen, an arrow on the screen edge points the way, with the label and distance.
 import type { Game } from '../game/game';
@@ -19,7 +20,7 @@ export function drawGuide(ctx: CanvasRenderingContext2D, v: View, g: Game, dt: n
   const M = 70;
   const on = sx > M && sx < v.W - M && sy > M && sy < v.H - M;
   ctx.save();
-  ctx.font = '600 13px Oswald, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `600 ${Math.round(13 * textScale)}px Oswald, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (on) {
     if (d < 1.6 && !tg.who) { ctx.restore(); return; } // you're there
     const bob = Math.sin(t * 4) * 4;

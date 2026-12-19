@@ -53,6 +53,8 @@ export class Game {
   needs = { hunger: 80, energy: 90, hygiene: 85, mood: 60 };
   heat = 0; sentence = 30; infractions = 0;
   inv: (string | null)[] = new Array(INV_SIZE).fill(null);
+  /** items lying on the floor (dropped by the player); somebody pockets anything left more than a day */
+  ground: { id: string; x: number; y: number; day: number }[] = [];
   stash: string[] = [];
   flags: Record<string, any> = { ch: 1 };
   rels: Record<string, number> = {};
@@ -174,6 +176,24 @@ export class Game {
     this.inv[i] = id; if (!this.quietGive) cue('pickup'); return true;
   }
   private quietGive = false;
+  /** drop the item in pocket slot i onto the floor in front of you */
+  dropSlot(i: number) {
+    const id = this.inv[i]; if (!id) return;
+    if (this.scene.active || this.player.sleeping || this.player.ko > 0) return;
+    if (ITEMS[id].story) { this.notify('You can\'t get rid of that. You need it.', 'warn'); return; }
+    if (id === 'uniform' && this.disguised) this.useSlot(i);
+    const p = this.player;
+    this.inv[i] = null;
+    this.ground.push({ id, x: p.x + Math.cos(p.dir) * 12, y: p.y + 4 + Math.sin(p.dir) * 8, day: this.day });
+    if (this.ground.length > 40) this.ground.shift();
+    this.notify(`Dropped ${ITEMS[id].name}.${ITEMS[id].contraband ? ' Don\'t leave it where a screw will find it.' : ''}`);
+    cue('close');
+  }
+  pickUpGround(gi: { id: string; x: number; y: number; day: number }) {
+    const k = this.ground.indexOf(gi); if (k < 0) return;
+    if (!this.inv.includes(null)) { this.notify('Your pockets are full. Drop something first (hold G and press 1–8).', 'warn'); return; }
+    this.ground.splice(k, 1); this.give(gi.id);
+  }
   take(id: string) { const i = this.inv.indexOf(id); if (i >= 0) { this.inv[i] = null; return true; } return false; }
   notify(msg: string, kind: Notice = 'info') { this.ui.notify(msg, kind); }
   relOf(k: string) { return this.rels[k] || 0; }
@@ -268,6 +288,7 @@ export class Game {
 
   private newDay() {
     this.day++;
+    this.ground = this.ground.filter((it) => it.day >= this.day - 1); // left out more than a day: somebody pocketed it
     if (this.flags.injury) this.flags.injury = Math.max(0, this.flags.injury - 1);
   }
 
@@ -513,6 +534,10 @@ export class Game {
 
   private updatePlayer(dt: number, input: Input) {
     const p = this.player;
+    // the player is skipped by updateNPC, so his own timers tick here (a punch used to leave attackCd stuck > 0: no second punch, frozen in a guard pose)
+    p.attackCd = Math.max(0, p.attackCd - dt);
+    p.flash = Math.max(0, p.flash - dt * 3);
+    p.barkT = Math.max(0, p.barkT - dt);
     if (this.scene.active) { p.moving = false; return; }
     if (p.ko > 0) { p.ko -= dt; if (p.ko <= 0) this.wakeFromKO(); return; }
     if (p.sleeping) { if (input.hit('e', ' ', 'escape') && !this.isLockdown()) this.wake(); return; }
@@ -542,7 +567,8 @@ export class Game {
     } else p.walk = 0;
     if (input.hit(' ')) this.punch(p);
     if (input.hit('e') && this.lastInteract) this.lastInteract.fn();
-    for (let i = 0; i < INV_SIZE; i++) if (input.hit(String(i + 1))) this.useSlot(i);
+    // number keys use an item; hold G with a number to drop it instead
+    for (let i = 0; i < INV_SIZE; i++) if (input.hit(String(i + 1))) { if (input.down('g')) this.dropSlot(i); else this.useSlot(i); }
 
     // escape check: outside perimeter
     const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
@@ -597,6 +623,12 @@ export class Game {
       const o = this.map.objGrid[ty * MAP_W + tx];
       const it = o && this.objInteract(o);
       if (it) return (this.lastInteract = it);
+    }
+    // something on the floor right in front of you (or under your feet) beats a bystander a step away
+    {
+      let gb: (typeof this.ground)[number] | null = null, gd = 22;
+      for (const it of this.ground) { const d = Math.min(dist(fx, fy + 8, it.x, it.y), dist(p.x, p.y + 4, it.x, it.y)); if (d < gd) { gd = d; gb = it; } }
+      if (gb && (!best || gd < 14 || bd > 10)) { const it = gb; return (this.lastInteract = { label: `Pick up ${ITEMS[it.id].name}`, fn: () => this.pickUpGround(it) }); }
     }
     if (best) {
       const who = best;
@@ -1157,7 +1189,7 @@ export class Game {
   serialize() {
     return {
       v: 1, seed: this.seed, profile: this.profile, day: this.day, time: this.time, money: this.money, stats: this.stats, needs: this.needs, heat: this.heat,
-      sentence: this.sentence, infractions: this.infractions, inv: this.inv, stash: this.stash, flags: this.flags, rels: this.rels,
+      sentence: this.sentence, infractions: this.infractions, inv: this.inv, stash: this.stash, flags: this.flags, rels: this.rels, ground: this.ground,
       plans: [...this.plans], dig: this.dig, job: this.player.job, px: this.player.x, py: this.player.y, cut: [...this.cutFence], hp: this.player.hp,
       fx: this.uw.save(), yd: { hoops: this.hoops.save(), peck: this.peck.save() }, pop: this.pop.save(),
       rk: this.riot.save(),
@@ -1166,6 +1198,7 @@ export class Game {
   private load(s: any) {
     Object.assign(this, { day: s.day, time: s.time, money: s.money, stats: s.stats, needs: s.needs, heat: s.heat, sentence: s.sentence, infractions: s.infractions, inv: s.inv, stash: s.stash, flags: s.flags, rels: s.rels, dig: s.dig });
     this.flags.busting = false; delete this.flags.dead;
+    this.ground = Array.isArray(s.ground) ? s.ground : [];
     this.plans = new Set(s.plans); this.cutFence = new Set(s.cut || []);
     this.player.job = s.job; this.player.x = s.px; this.player.y = s.py; this.player.hp = s.hp ?? 100;
     this.lastMinute = Math.floor(this.time);

@@ -1,3 +1,4 @@
+import { textScale } from '../ui/textscale';
 import type { Game } from '../game/game';
 import { clean } from '../core/profanity';
 import type { Person } from '../game/person';
@@ -368,9 +369,9 @@ class Fx {
       if (p.barkT > 0 && p.bark) {
         const age = a ? a.barkAge : 1;
         const sc = easeOutBack(Math.min(1, age / 0.2));
-        ctx.font = `600 ${Math.round(10 + z * 1.5)}px "Source Sans 3", sans-serif`;
+        ctx.font = `600 ${Math.round((10 + z * 1.5) * textScale)}px "Source Sans 3", sans-serif`;
         const bark = clean(p.bark);
-        const w = ctx.measureText(bark).width + 16, h = 21;
+        const w = ctx.measureText(bark).width + 16 * textScale, h = Math.round(21 * textScale);
         const bx = s.x, by = Math.min(top, s.y) - 8 - h / 2;
         const urgent = p.kind === 'guard' && p.gstate === 'chase';
         ctx.save(); ctx.translate(bx, by + h / 2); ctx.scale(sc, sc); ctx.translate(-bx, -(by + h / 2));

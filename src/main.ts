@@ -13,6 +13,7 @@ import { pt } from './ui/glyphs';
 import { setProfanityFilter, clean } from './core/profanity';
 import { sfx, DEFAULT_SFX_VOLUME } from './core/sfx';
 import { installUISound } from './ui/uisound';
+import { installTextScale, setTextSize, TEXT_SIZES, DEFAULT_TEXT_SIZE } from './ui/textscale';
 import { playStudioIntro, shouldPlayStudioIntro, introSettingRow, onCue } from './ui/intro';
 import { mixer, DEFAULT_VOLUMES } from './audio/mixer';
 import { music } from './audio/music';
@@ -28,6 +29,8 @@ const saveSettings = () => localStorage.setItem('greywater_settings', JSON.strin
 if (typeof settings.profanityFilter !== 'boolean') settings.profanityFilter = false; // OFF by default
 setProfanityFilter(settings.profanityFilter);
 if (typeof settings.sfxVolume !== 'number') settings.sfxVolume = DEFAULT_SFX_VOLUME;
+if (typeof settings.textSize !== 'number') settings.textSize = DEFAULT_TEXT_SIZE;
+installTextScale(settings.textSize);
 for (const k of ['master', 'music', 'ambience'] as const) {
   const key = `${k}Volume`;
   if (typeof settings[key] !== 'number') settings[key] = DEFAULT_VOLUMES[k];
@@ -79,6 +82,7 @@ function settingsPanel(back: () => void) {
   const p = el('div', 'panel');
   p.innerHTML = `<h2>Settings</h2>
     <div class="settings-row"><span>Camera zoom</span><input type="range" min="1.25" max="3.5" step="0.25" value="${settings.zoom}" id="zoom"></div>
+    <div class="settings-row"><span>Text size</span><button class="btn" id="tsize">${(TEXT_SIZES.find((t) => t.v === settings.textSize) || TEXT_SIZES[1]).name}</button></div>
     <div class="settings-row"><span>Fullscreen</span><button class="btn" id="fs">Toggle</button></div>
     <div class="settings-row"><span>Master volume</span><input type="range" min="0" max="1" step="0.05" value="${settings.masterVolume}" id="mastervol"></div>
     <div class="settings-row"><span>Music</span><input type="range" min="0" max="1" step="0.05" value="${settings.musicVolume}" id="musicvol"></div>
@@ -96,6 +100,8 @@ function settingsPanel(back: () => void) {
     (p.querySelector(`#${id}`) as HTMLInputElement).oninput = (e) => { const v = parseFloat((e.target as HTMLInputElement).value); settings[`${k}Volume`] = v; mixer.setVolume(k, v); saveSettings(); };
   }
   (p.querySelector('#zoom') as HTMLInputElement).oninput = (e) => { settings.zoom = parseFloat((e.target as HTMLInputElement).value); saveSettings(); if (running) running.renderer.cam.zoom = settings.zoom; };
+  const tsz = p.querySelector('#tsize') as HTMLButtonElement;
+  tsz.addEventListener('click', () => { const i = TEXT_SIZES.findIndex((t) => t.v === settings.textSize); const n = TEXT_SIZES[(i + 1) % TEXT_SIZES.length]; settings.textSize = n.v; setTextSize(n.v); tsz.textContent = n.name; saveSettings(); });
   const prof = p.querySelector('#prof') as HTMLButtonElement;
   prof.addEventListener('click', () => { settings.profanityFilter = !settings.profanityFilter; prof.textContent = settings.profanityFilter ? 'On' : 'Off'; setProfanityFilter(settings.profanityFilter); saveSettings(); });
   p.querySelector('#adv')!.addEventListener('click', () => advisory(() => {}));
