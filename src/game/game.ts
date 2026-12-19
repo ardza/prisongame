@@ -13,6 +13,7 @@ import { jonahNightScene, ledgerScene, daylightScene, getawayScene } from './sce
 import { Underworld } from './underworld';
 import { Ambient } from './ambient';
 import { Guide } from './guide';
+import { RiotSystem } from './riot';
 
 export interface Profile { name: string; number: string; backstory: string; ap: Appearance }
 export type Notice = 'info' | 'good' | 'warn' | 'bad';
@@ -67,6 +68,7 @@ export class Game {
   /** in-engine cutscenes (story beats); while active, player input is off */
   scene = new Cutscene(this);
   uw!: Underworld;
+  riot!: RiotSystem;
   amb = new Ambient(this);
   /** onboarding: objective pointer, first-time tips, roll-call nudges */
   guide = new Guide(this);
@@ -78,6 +80,7 @@ export class Game {
     this.stats = { ...bs.stats }; this.money = bs.money; this.sentence = bs.days;
     this.spawnAll();
     this.uw = new Underworld(this);
+    this.riot = new RiotSystem(this);
     this.inv[0] = 'toothbrush'; this.inv[1] = 'soap';
     for (const [x, y] of [[9.5, 8.5], [85.5, 8.5], [9.5, 64.5], [85.5, 64.5]]) {
       this.searchlights.push({ x: x * TILE + 16, y: y * TILE + 16, cx: 0, cy: 0, r: 2.6 * TILE, a: this.rng.range(0, 6.28), spd: this.rng.range(0.25, 0.4) });
@@ -170,7 +173,7 @@ export class Game {
   openShop(k: string) { this.ui.shop(this, k); }
   setJob(j: string) { this.player.job = j; this.notify(`Job assigned: ${j[0].toUpperCase() + j.slice(1)}. Shifts 08:00–12:00.`, 'good'); }
   scheduleNow() { return this.period; }
-  isLockdown() { return this.period.id === 'lockdown'; }
+  isLockdown() { return this.period.id === 'lockdown' || !!this.riot?.locked(); }
   weekday() { return DAYS[this.day % 7]; }
   isDeliveryDay() { const d = this.day % 7; return d === 2 || d === 5; }
   tile(p: { x: number; y: number }) { return { x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) }; }
@@ -189,6 +192,7 @@ export class Game {
       else d.locked = true;
     }
     this.uw?.afterSchedule();
+    this.riot?.afterSchedule();
     if (initial) return;
   }
 
@@ -234,6 +238,7 @@ export class Game {
     this.heat = clamp(this.heat - 0.01, 0, 100);
     if (this.player.hp < 100 && !this.player.sleeping) this.player.hp = clamp(this.player.hp + 0.01, 0, 100);
     this.uw.onMinute(t);
+    this.riot.onMinute(t);
     this.guide.onMinute(t);
   }
 
@@ -442,6 +447,7 @@ export class Game {
     for (const p of this.people) if (p !== this.player && !p.hidden && !this.scene.owns(p)) this.updateNPC(p, dt);
     this.uw.update(dt);
     this.amb.update(dt);
+    this.riot.update(dt);
     // doors
     for (const d of this.map.doors) {
       if (d.forcedOpen) d.forcedOpen = Math.max(0, d.forcedOpen - dt);
@@ -551,7 +557,7 @@ export class Game {
     let best: Person | null = null, bd = 40;
     const want = this.guide.target?.who;
     for (const o of this.people) {
-      if (o === p || o.hidden || o.ko > 0 || o.sleeping) continue; // a sleeping cellmate used to block your own bunk all night
+      if (o === p || o.hidden || o.ko > 0 || o.sleeping || this.riot.noTalk(o)) continue; // a sleeping cellmate used to block your own bunk all night
       const d = dist(fx, fy, o.x, o.y - 10) - (o === want ? 14 : o.key ? 6 : 0);
       if (d < bd) { bd = d; best = o; }
     }
@@ -569,7 +575,7 @@ export class Game {
     // objects & doors around facing tile
     const tx = Math.floor(fx / TILE), ty = Math.floor((fy + 8) / TILE);
     const cand: { x: number; y: number }[] = [{ x: tx, y: ty }, { x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) }];
-    for (const c of cand) { const ux = this.uw.interact(c.x, c.y); if (ux) return (this.lastInteract = ux); }
+    for (const c of cand) { const ux = this.uw.interact(c.x, c.y) || this.riot.interact(c.x, c.y); if (ux) return (this.lastInteract = ux); }
     for (const c of cand) {
       const o = this.map.objGrid[c.y * MAP_W + c.x];
       if (o) { const it = this.objInteract(o); if (it) return (this.lastInteract = it); }
@@ -600,6 +606,7 @@ export class Game {
     const pr = this.period.id;
     const ownCell = o.tag === `cell${this.player.cell}`;
     const job = this.player.job;
+    const rx = this.riot.objInteract(o); if (rx) return rx;
     const ux = this.uw.objInteract(o); if (ux) return ux;
     const workHere = (j: string, label: string) => job === j && pr === 'work' ? { label, fn: () => this.work(j) } : null;
     switch (o.kind) {
@@ -758,6 +765,7 @@ export class Game {
 
   useSlot(i: number) {
     const id = this.inv[i]; if (!id) return;
+    this.riot.keister.onUse(id);
     if (this.uw.use(id)) return;
     const it = ITEMS[id];
     if (id === 'uniform') { this.disguised = !this.disguised; this.player.ap = { ...this.player.ap, outfit: this.disguised ? 'disguised' : 'inmate' }; this.notify(this.disguised ? 'You put on the guard uniform. Don\'t let anyone get a close look.' : 'You take off the uniform.', 'warn'); if (this.disguised) this.flags.illegalUntil = performance.now() + 1500; return; }
@@ -816,6 +824,7 @@ export class Game {
     for (const o of this.people) { if (o === att || o.hidden || o.ko > 0) continue; const d = dist(fx, fy, o.x, o.y); if (d < bd) { bd = d; target = o; } }
     att.walk += 1;
     if (!target) return;
+    this.riot.onHit(att, target);
     if (att === this.player) this.uw.onPlayerHit(target);
     const str = att === this.player ? this.stats.str * (this.profile.backstory === 'brawler' ? 1.3 : 1) : att.key === 'brick' ? 40 : 25;
     const dmg = 6 + str / 5 + this.rng.range(0, 5);
@@ -861,6 +870,7 @@ export class Game {
   // ───────────────────────── busted / escape / end ─────────────────────────
   bust(by: Person) {
     if (this.ended || this.flags.busting || this.scene.active) return;
+    if (this.riot.preBust(by)) return;
     this.flags.busting = true;
     const wasEscaping = this.outsideAtNight();
     const contra = this.inv.filter((i) => i && ITEMS[i].contraband) as string[];
@@ -940,6 +950,7 @@ export class Game {
     p.barkT = Math.max(0, p.barkT - dt);
     p.flash = Math.max(0, p.flash - dt * 3);
     if (p.ko > 0) { p.ko -= dt; if (p.ko <= 0) p.hp = 60; return; }
+    if (this.riot.npc(p, dt)) return;
     if (p.talkCd > 0 && dist(p.x, p.y, this.player.x, this.player.y) < 60) { p.moving = false; return; }
     p.flashlight = p.kind === 'guard' && this.daylight() < 0.35 && (this.roomOf(p)?.indoor === false || !this.roomLightsOn(this.roomOf(p)));
 
@@ -1097,6 +1108,7 @@ export class Game {
       sentence: this.sentence, infractions: this.infractions, inv: this.inv, stash: this.stash, flags: this.flags, rels: this.rels,
       plans: [...this.plans], dig: this.dig, job: this.player.job, px: this.player.x, py: this.player.y, cut: [...this.cutFence], hp: this.player.hp,
       fx: this.uw.save(),
+      rk: this.riot.save(),
     };
   }
   private load(s: any) {
@@ -1109,6 +1121,7 @@ export class Game {
     if (this.flags.viktor_deal === 'refused' && !this.flags.brick_settled) this.makeHostile('brick');
     this.flags.busting = false;
     this.uw.load(s.fx);
+    this.riot.load(s.rk);
   }
   autosave() { if (!this.ended) localStorage.setItem('greywater_save', JSON.stringify(this.serialize())); }
 }

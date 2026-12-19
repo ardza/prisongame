@@ -126,6 +126,7 @@ export class Ambient {
     if (pr === 'meal') this.mealTick();
     if (pr === 'yard') this.courtTick(dt);
     for (const p of g.people) {
+      if (g.riot?.owns(p)) continue; // riots and riot lockdowns drive their own people (game/riot.ts)
       if (p.kind === 'guard') { this.guardPose(p); continue; }
       if (p.kind !== 'inmate' || p.hidden) continue;
       if (!this.base.has(p.id) && !this.inBrawl(p)) this.base.set(p.id, p.speed);

@@ -3,7 +3,7 @@ import type { Person, Anim } from '../game/person';
 import type { Game } from '../game/game';
 import { TILE } from '../world/map';
 
-export type Outfit = 'inmate' | 'guard' | 'captain' | 'nurse' | 'warden' | 'civilian' | 'disguised';
+export type Outfit = 'inmate' | 'guard' | 'captain' | 'nurse' | 'warden' | 'civilian' | 'disguised' | 'riot';
 export interface Appearance {
   skin: string; hairStyle: number; hairColor: string; facial: number; build: number; mark: number;
   outfit: Outfit; number?: string; accent?: string;
@@ -20,11 +20,12 @@ const OUTFIT: Record<Outfit, Look> = {
   nurse: { body: '#dfe8ee', legs: '#9fbccc', trim: '#5fa3c7', shoe: '#e6eaec', sleeve: 'short' },
   warden: { body: '#3b3536', legs: '#2c2728', trim: '#8f1d1d', shoe: '#141112', sleeve: 'long' },
   civilian: { body: '#7a5a3a', legs: '#3a4a5a', trim: '#e0d6c0', shoe: '#2a221c', sleeve: 'long' },
+  riot: { body: '#23272d', legs: '#16191d', trim: '#5c636b', shoe: '#0b0c0d', sleeve: 'long' }, // riot gear: helmet & shield drawn by render/riotfx.ts
 };
 
 const BUILD_W = [0.9, 1, 1.15, 1.12];
 const PI = Math.PI;
-const isUniform = (o: Outfit) => o === 'guard' || o === 'captain' || o === 'disguised';
+const isUniform = (o: Outfit) => o === 'guard' || o === 'captain' || o === 'disguised' || o === 'riot';
 
 // ───────────────────────── colour helpers (cached) ─────────────────────────
 const shadeCache = new Map<string, string>();
@@ -1068,7 +1069,7 @@ function drawTorsoFront(ctx: CanvasRenderingContext2D, ap: Appearance, o: Look, 
       fold(cx - W + 0.6, waistY - 1.2, cx - W * 0.4, waistY - 3.4); fold(cx + W - 0.6, waistY - 1.2, cx + W * 0.4, waistY - 3.2);
       break;
     }
-    case 'guard': case 'disguised': case 'captain': {
+    case 'guard': case 'disguised': case 'captain': case 'riot': {
       const cap = ap.outfit === 'captain';
       // epaulettes, placket, pockets, badge, radio; belt with buckle, cuffs, pouches
       ctx.fillStyle = cap ? C(o.trim) : sh(o.body, -0.22);
@@ -1181,7 +1182,7 @@ function drawTorsoSide(ctx: CanvasRenderingContext2D, ap: Appearance, o: Look, B
       line(0.35, 'rgba(0,0,0,0.16)', D - 1.4, waistY - 1, D - 0.4, waistY - 3.4);
       ctx.fillStyle = C(o.trim); ctx.fillRect(D - 1.1, top + 3.4, 1.1, 1.9);
       break;
-    case 'guard': case 'disguised': case 'captain':
+    case 'guard': case 'disguised': case 'captain': case 'riot':
       ctx.fillStyle = ap.outfit === 'captain' ? C(o.trim) : sh(o.body, -0.22); ctx.fillRect(-1.8, top - 0.6, 3.6, 1.3);
       ctx.fillStyle = C(o.trim); ctx.fillRect(D - 1.5, top + 2.4, 1.3, 1.8);
       ctx.fillStyle = C('#0f1012'); ctx.fillRect(-D - 2, waistY - 0.6, D * 2 + 4, 2.1);

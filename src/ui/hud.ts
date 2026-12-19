@@ -11,6 +11,7 @@ import { MAP_W, MAP_H, T, TILE } from '../world/map';
 import { FLOOR_COLORS } from '../render/textures';
 import { fxFrame, renderFactionsTab, shopPacksButton } from './factionsui';
 import { controlsHint, glyph, pt } from './glyphs';
+import { riotHud, keisterSection } from './riotui';
 
 const SHOPS: Record<string, { title: string; items: { id: string; price: number; need?: (g: Game) => boolean }[]; buys?: boolean }> = {
   wrench: { title: 'Wrench\'s Workshop Stock', items: [
@@ -88,6 +89,7 @@ export class HUD implements UIHooks {
     else this.prompt.classList.add('hidden');
     this.sleepfx.classList.toggle('hidden', !g.player.sleeping);
     fxFrame(this, g);
+    riotHud(this, g);
   }
 
   // ───────── hooks ─────────
@@ -290,6 +292,7 @@ export class HUD implements UIHooks {
         row.append(use, drop); d.appendChild(row);
       } else d.innerHTML = '<p style="margin-top:16px">Select an item. Red dots mark contraband — guards will confiscate it if they frisk you. Stash things in your cell desk.</p>';
       a.appendChild(d);
+      keisterSection(g, a, sel, () => { sel = null; render(); }, () => this.closeModal());
       a.appendChild(el('h3', '', 'Stats'));
       a.appendChild(el('div', 'desc', `Strength ${Math.floor(g.stats.str)} — lift weights in the yard.<br>Fitness ${Math.floor(g.stats.fit)} — run laps on the yard track.<br>Intellect ${Math.floor(g.stats.int)} — read books, work in the library.<br>Charisma ${Math.floor(g.stats.cha)} — talk to people. Win persuasion checks.`));
       const b = el('div');

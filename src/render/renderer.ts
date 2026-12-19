@@ -7,6 +7,7 @@ import { drawProp, drawDeco, drawWallDeco } from './props';
 import { drawActor, personSortKey } from './people';
 import { drawDropBag, drawDropPulse } from '../ui/factionsui';
 import { fx } from './fx';
+import { pushRiotDrawables, drawRiotLit, drawRiotScreen } from './riotfx';
 import { clamp, shade, hash2 } from '../core/util';
 
 const WALL_H = 26;
@@ -90,6 +91,7 @@ export class Renderer {
       list.push({ k: personSortKey(per), f: () => drawActor(ctx, per, g, this.t) });
     }
     if (g.uw?.drop) list.push({ k: g.uw.drop.y, f: () => drawDropBag(ctx, g) });
+    pushRiotDrawables(list, ctx, g);
     list.sort((a, b) => a.k - b.k);
     for (const it of list) it.f();
     fx.drawWorld(ctx, this);
@@ -98,11 +100,13 @@ export class Renderer {
     this.drawLighting(g, x0, x1, y0, y1);
     fx.drawEmissive(ctx, this);
     drawDropPulse(ctx, g);
+    drawRiotLit(ctx, g, this.t);
 
     // ── overhead UI in world space ──
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawOverheads(g);
     fx.drawScreen(ctx, this, g);
+    drawRiotScreen(ctx, this, g, this.t);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); drawGuide(ctx, this, g, dt);
   }
 

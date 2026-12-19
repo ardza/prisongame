@@ -287,3 +287,37 @@ export function getawayScene(g: Game, route: string): Scene {
     ],
   };
 }
+
+// ───────────────────────── First time caught over the wall: the Warden's lesson ─────────────────────────
+// Plays once per save (flags.warden_spanked), straight after the bust and before the normal solitary flow.
+// The over-the-knee tableau is a comic inset drawn by render/riotfx.ts from g.riot.spank.
+export function wardenSpankScene(g: Game, onDone: () => void): Scene {
+  const num = g.profile.number;
+  const first = g.profile.name.split(' ')[0];
+  const swing = (gg: Game) => gg.riot.spankSwing();
+  return {
+    id: 'warden_spank',
+    steps: [
+      { t: 'fade', to: 1, s: 0.35 },
+      { t: 'bars', on: true },
+      { t: 'do', fn: (gg) => { gg.riot.spankBegin(); gg.disguised = false; gg.player.ap = { ...gg.player.ap, outfit: 'inmate' }; } },
+      { t: 'cam', at: [79, 15], snap: true },
+      { t: 'title', text: 'The Warden\'s Office', sub: 'Twenty minutes later', s: 1.8 },
+      { t: 'fade', to: 0, s: 0.6 },
+      { t: 'narrate', text: 'Warden Calloway was called away from a very good dinner for this. He has not taken off his napkin.', s: 3.4 },
+      { t: 'say', name: 'Warden Calloway', text: `Inmate ${num}. Over my fence. On my island. In my good shoes.`, s: 3.4 },
+      { t: 'say', name: 'Warden Calloway', text: 'My father did this to me once. I turned out marvellous.', s: 3.2 },
+      { t: 'do', fn: swing }, { t: 'wait', s: 0.95 },
+      { t: 'say', name: 'Warden Calloway', text: 'One for the fence.', s: 1.9 },
+      { t: 'do', fn: swing }, { t: 'wait', s: 0.95 },
+      { t: 'say', name: 'Warden Calloway', text: 'One for the paperwork.', s: 2.0 },
+      { t: 'do', fn: swing }, { t: 'wait', s: 0.95 },
+      { t: 'say', name: 'Warden Calloway', text: 'And one because I had to cancel dinner.', s: 2.6 },
+      { t: 'say', name: first, text: '...Is this even legal?', s: 2.0 },
+      { t: 'say', name: 'Warden Calloway', text: 'Pull your trousers up, son. Solitary is down the hall. Mind the step.', s: 3.0 },
+      { t: 'fade', to: 1, s: 0.9 },
+      { t: 'do', fn: (gg) => gg.riot.spankEnd() },
+    ],
+    onEnd: (gg) => { gg.riot.spankEnd(); onDone(); },
+  };
+}
