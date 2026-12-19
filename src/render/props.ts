@@ -847,6 +847,18 @@ export function drawWallDeco(c: C, wd: WallDeco, f: FaceGeom, t: number, minutes
       text(c, wd.text || '', cx, y + 6.8, 5.2, '#efe9da', 600, 0.16);
       break;
     }
+    case 'tag': { // spray / scratched crew tag on a wall face
+      const col = wd.color || '#b8322a', str = wd.text || '';
+      const tw = Math.min(w - 4, Math.max(14, str.length * 11)), ty = y + h * 0.62 + r.range(-1.5, 1.5);
+      c.save(); c.translate(cx, ty); c.rotate(r.range(-0.12, 0.08));
+      c.globalAlpha = 0.82;
+      text(c, str, 0, 0, Math.min(15, tw / Math.max(1, str.length) * 1.45), col, 800, 0.04);
+      c.globalAlpha = 0.5; // paint drips
+      for (let i = 0; i < 3; i++) { const dx = r.range(-tw / 2, tw / 2); fr(c, col, dx, 3, 0.8, r.range(2, 6)); }
+      if (wd.cross) { c.globalAlpha = 0.9; line(c, '#e8812c', 1.6, -tw / 2, -5, tw / 2, 5); line(c, '#e8812c', 1.6, -tw / 2, 5, tw / 2, -5); }
+      c.restore(); c.globalAlpha = 1;
+      break;
+    }
     case 'stencil': {
       c.globalAlpha = 0.28; text(c, wd.text || '', cx, y + h * 0.45, 9, '#f0ece0', 700, 0.2); c.globalAlpha = 1;
       fr(c, 'rgba(200,60,40,0.35)', x + 4, y + h * 0.45 + 7, w - 8, 1.5);

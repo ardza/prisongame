@@ -7,6 +7,8 @@ export type Outfit = 'inmate' | 'guard' | 'captain' | 'nurse' | 'warden' | 'civi
 export interface Appearance {
   skin: string; hairStyle: number; hairColor: string; facial: number; build: number; mark: number;
   outfit: Outfit; number?: string; accent?: string;
+  /** gang ink: 'table' (spade + NSS), 'pier' (anchor + 9 on the neck), 'count' (tally marks) */
+  ink?: string;
 }
 
 interface Look { body: string; legs: string; trim: string; shoe: string; sleeve: 'rolled' | 'long' | 'short' }
@@ -922,6 +924,14 @@ function drawArms(ctx: CanvasRenderingContext2D, ap: Appearance, o: Look, B: Bod
   if (o.sleeve === 'long') strokeAll(cloth, w, (q, e) => P3(q.a, e, q.b));
   else if (o.sleeve === 'rolled') {
     strokeAll(skin, w2, (q, e) => P2(e, q.b));
+    if (ap.ink === 'table' || ap.ink === 'count') { // forearm ink
+      const INK = far ? 'rgba(22,30,52,0.45)' : 'rgba(22,30,52,0.62)';
+      each((q, e) => {
+        const m = lerpP(e, q.b, 0.42), dx = q.b[0] - e[0], dy = q.b[1] - e[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+        if (ap.ink === 'table') { ctx.fillStyle = INK; ctx.beginPath(); ctx.ellipse(m[0], m[1], w2 * 0.32, w2 * 0.38, Math.atan2(dy, dx), 0, PI * 2); ctx.fill(); }
+        else { ctx.strokeStyle = INK; ctx.lineWidth = 0.35; ctx.beginPath(); for (let k = 0; k < 3; k++) { const c = lerpP(e, q.b, 0.3 + k * 0.1); ctx.moveTo(c[0] - nx * w2 * 0.35, c[1] - ny * w2 * 0.35); ctx.lineTo(c[0] + nx * w2 * 0.35, c[1] + ny * w2 * 0.35); } ctx.stroke(); }
+      });
+    }
     strokeAll(cloth, w, (q, e) => P2(q.a, e));
     ctx.fillStyle = far ? sh(o.body, -0.2) : sh(o.body, 0.04); ctx.beginPath(); // rolled cuffs
     each((_q, e) => { ctx.moveTo(e[0] + w * 0.5, e[1]); ctx.ellipse(e[0], e[1], w * 0.5, w * 0.42, 0, 0, PI * 2); });
@@ -957,6 +967,12 @@ function drawNeck(ctx: CanvasRenderingContext2D, ap: Appearance, B: Body, face: 
     ctx.strokeStyle = 'rgba(28,40,72,0.75)'; ctx.lineWidth = 0.45; ctx.beginPath();
     const tx = face >= 2 ? hx - 0.6 : hx + w * 0.3;
     ctx.moveTo(tx - 0.9, top + 1.0); ctx.quadraticCurveTo(tx + 0.9, top + 1.3, tx - 0.2, top + 2.6); ctx.moveTo(tx + 0.7, top + 0.8); ctx.lineTo(tx + 1.0, top + 2.4); ctx.stroke();
+  }
+  if (ap.ink === 'pier' && face !== 1) { // Dock Boys anchor on the side of the neck
+    const ax = face >= 2 ? hx - 0.4 : hx - w * 0.35;
+    ctx.strokeStyle = 'rgba(22,30,52,0.8)'; ctx.lineWidth = 0.45; ctx.beginPath();
+    ctx.moveTo(ax, top + 0.6); ctx.lineTo(ax, top + 2.8); ctx.moveTo(ax - 0.7, top + 1.1); ctx.lineTo(ax + 0.7, top + 1.1);
+    ctx.moveTo(ax - 0.9, top + 2.1); ctx.quadraticCurveTo(ax, top + 3.4, ax + 0.9, top + 2.1); ctx.stroke();
   }
 }
 
@@ -1846,6 +1862,7 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, ap: Appearance, size
   ctx.fillStyle = shade(ap.skin, -0.16); ctx.fillRect(100 - nw, 118, nw * 2, 40);
   ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(100 - nw, 118, nw * 2, 12); ctx.fillRect(100 + nw * 0.35, 118, nw * 0.65, 40);
   if (ap.mark === 2) { ctx.strokeStyle = 'rgba(28,40,72,0.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(100 + nw * 0.1, 134); ctx.quadraticCurveTo(100 + nw * 0.8, 136, 100 + nw * 0.3, 148); ctx.moveTo(100 + nw * 0.7, 132); ctx.lineTo(100 + nw * 0.85, 146); ctx.stroke(); ctx.beginPath(); ctx.arc(100 + nw * 0.45, 140, 3, 0, 7); ctx.stroke(); }
+  if (ap.ink) drawInkPortrait(ctx, ap.ink, nw);
   bust();
   ctx.fillStyle = o.body; ctx.fill();
   ctx.save(); ctx.clip();
@@ -1922,5 +1939,28 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, ap: Appearance, size
   const rim = ctx.createLinearGradient(0, 0, 200, 200);
   rim.addColorStop(0, 'rgba(255,240,220,0.06)'); rim.addColorStop(0.5, 'rgba(0,0,0,0)'); rim.addColorStop(1, 'rgba(0,0,0,0.12)');
   ctx.fillStyle = rim; ctx.fillRect(0, 0, 200, 200);
+  ctx.restore();
+}
+
+/** Gang ink on the neck of a portrait (the forearm isn't in frame, so every crew's mark shows here). */
+function drawInkPortrait(ctx: CanvasRenderingContext2D, ink: string, nw: number) {
+  ctx.save();
+  const INK = 'rgba(20,28,54,0.85)';
+  ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineCap = 'round';
+  const x = 100 - nw * 0.38, y0 = 135; // the visible strip of neck between jaw and collar
+  if (ink === 'pier') { // anchor with a 9 beside it
+    ctx.lineWidth = 1.7; ctx.beginPath();
+    ctx.moveTo(x, y0 + 1); ctx.lineTo(x, y0 + 13); ctx.moveTo(x - 4, y0 + 4); ctx.lineTo(x + 4, y0 + 4);
+    ctx.moveTo(x - 5.5, y0 + 9); ctx.quadraticCurveTo(x, y0 + 16, x + 5.5, y0 + 9); ctx.stroke();
+    ctx.font = '700 10px Oswald, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('9', x + 10, y0 + 11);
+  } else if (ink === 'table') { // spade with NSS beside it
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.bezierCurveTo(x + 7, y0 + 5, x + 6.5, y0 + 10.5, x + 1.6, y0 + 9.6); ctx.lineTo(x + 2.5, y0 + 13.5); ctx.lineTo(x - 2.5, y0 + 13.5); ctx.lineTo(x - 1.6, y0 + 9.6); ctx.bezierCurveTo(x - 6.5, y0 + 10.5, x - 7, y0 + 5, x, y0); ctx.fill();
+    ctx.font = '700 7px Oswald, sans-serif'; ctx.textAlign = 'left'; ctx.fillText('NSS', x + 7, y0 + 11);
+  } else if (ink === 'count') { // tally marks: years inside
+    ctx.lineWidth = 1.5; ctx.beginPath();
+    for (let k = 0; k < 4; k++) { ctx.moveTo(x - 6 + k * 3.4, y0 + 1); ctx.lineTo(x - 6 + k * 3.4, y0 + 13); }
+    ctx.moveTo(x - 8, y0 + 11); ctx.lineTo(x + 6, y0 + 3);
+    ctx.moveTo(x + 9, y0 + 3); ctx.lineTo(x + 9, y0 + 13); ctx.moveTo(x + 12.4, y0 + 3); ctx.lineTo(x + 12.4, y0 + 13); ctx.stroke();
+  }
   ctx.restore();
 }

@@ -6,6 +6,7 @@ export const FIDS: FID[] = ['table', 'pier', 'count'];
 type Pt = [number, number];
 export interface FactionDef {
   id: FID; name: string; short: string; accent: string; leader: string; leaderName: string;
+  initials: string; tattoo: string;
   creed: string; blurb: string; offers: string[]; initiation: string; joinNeed: number;
   turfName: { yard: string; free: string; canteen: string };
   turf: { yard: Pt[]; free: Pt[]; canteen: Pt[] };
@@ -16,6 +17,7 @@ export interface FactionDef {
 export const FACTIONS: Record<FID, FactionDef> = {
   table: {
     id: 'table', name: 'The Northside Syndicate', short: 'the Syndicate', accent: '#b8322a', leader: 'viktor', leaderName: 'Viktor Sorel',
+    initials: 'NSS', tattoo: 'A black spade on the forearm with NSS underneath. Old-school ink, done slow and done right — Viktor won\'t have scratchy work on his men.',
     creed: '"Order is cheaper than war."',
     blurb: 'Viktor\'s crew. Older, patient, profitable. They run the cigarette supply, the card table and most of the debts in Greywater. Business goes through Felix "Clerk" Rennick — Viktor doesn\'t handle small money.',
     offers: ['A line of credit with the Clerk (loans, with interest)', 'Fair prices on the Syndicate market (members −20%)', 'Steady errands that pay in cash', 'Nobody touches a man who runs with the Syndicate'],
@@ -31,13 +33,14 @@ export const FACTIONS: Record<FID, FactionDef> = {
     barks: {
       ambient: ['Rent\'s due Friday. It\'s always Friday.', 'Viktor doesn\'t like noise. So we\'re quiet.', 'You want something, ask the Clerk. Not me.', 'Order is cheaper than war. He\'s usually right.', 'Dock kids think this is a playground.', 'Everything\'s for sale. Nothing\'s free.'],
       friendly: ['Viktor mentioned you. The good way.', 'Card table\'s open if you want a game tonight.', 'You\'re alright. Pay on time, that\'s all anybody wants.'],
-      cold: ['Keep walking.', 'You\'re standing in our sun.', 'We\'re not open. Not for you.'],
+      cold: ['Keep walking.', 'You\'re standing in our sun.', 'We\'re not open. Not for you.', 'See the spade on the wall? Walk around it.'],
       hostile: ['Your account\'s overdrawn, friend.', 'Brick knows your cell number.', 'You owe. Everybody knows you owe.'],
       member: ['Clerk\'s been asking after you.', 'Good to have you in the Syndicate.', 'Pockets clean, head down. That\'s the job.'],
     },
   },
   pier: {
     id: 'pier', name: 'The Dock Boys', short: 'the Dock Boys', accent: '#e8812c', leader: 'gaff', leaderName: 'Cole "Gaff" Mattingly',
+    initials: 'DB', tattoo: 'An anchor with a 9 through the shank, on the neck where everybody can see it. DB across the knuckles if you\'ve put in work.',
     creed: '"Nobody gave us anything."',
     blurb: 'Harbour kids from the Ninth Street docks, wearing strips cut from a dock worker\'s safety vest. Young, loud, fast with their hands, and tired of paying Viktor\'s prices. They tax new fish, fence stolen goods and want the yard by summer.',
     offers: ['A crew that answers a hit with a hit', 'The dock market: stolen tools and hooch, no questions', 'Rival Syndicate men won\'t hassle you alone', 'Work that pays in cartons — if you\'ll get your hands dirty'],
@@ -54,12 +57,13 @@ export const FACTIONS: Record<FID, FactionDef> = {
       ambient: ['The landlord\'s getting old.', 'Nobody gave us anything.', 'Smell that? Low tide. Smells like home.', 'Gaff says the yard\'s ours by summer.', 'Fish are biting today.', 'Viktor charges what he wants because nobody says no.'],
       friendly: ['You\'re alright, for a fish.', 'The Docks got your back. Don\'t make us regret it.', 'Gaff likes you. That\'s rare. Enjoy it.'],
       cold: ['What are you looking at?', 'This end of the yard\'s spoken for.', 'Tax day\'s coming, fish.'],
-      hostile: ['You\'re gonna get wet.', 'Gaff knows your name now. Congratulations.', 'Walk faster.'],
+      hostile: ['You\'re gonna get wet.', 'Gaff knows your name now. Congratulations.', 'Walk faster.', 'DB9 runs this court. Read the wall.'],
       member: ['Gaff wants to see you.', 'Orange suits you.', 'Dock Boys. Say it like you mean it.'],
     },
   },
   count: {
     id: 'count', name: 'The Old Heads', short: 'the Old Heads', accent: '#5f9e4f', leader: 'sol', leaderName: 'Solomon "Brother Sol" Fairley',
+    initials: 'OH', tattoo: 'Tally marks on the inside of the forearm, one bundle of five for every year inside. They don\'t tag walls. They count.',
     creed: '"Every day is a day. Count them right."',
     blurb: 'Lifers and long-timers who keep the yard garden and the peace. Green garden twine on the wrist. They don\'t sell anything and they don\'t start anything, but they finish things, and both other crews know it.',
     offers: ['Protection: the old men step in when someone comes for you', 'Brother Sol can mediate a debt or a grudge', 'Quiet: hassle drops off, mornings feel lighter', 'Nothing to sell — but they hear everything'],
@@ -77,7 +81,7 @@ export const FACTIONS: Record<FID, FactionDef> = {
       friendly: ['Brother Sol asked after you.', 'You\'re keeping clean. It shows.', 'Come by the garden. There\'s always weeding.'],
       cold: ['We don\'t need trouble, son.', 'Walk on.', 'Not today.'],
       hostile: ['You brought trouble to the garden.', 'We don\'t sit with men who talk to screws.'],
-      member: ['Morning, brother.', 'Count your days. Nobody else\'s.', 'Sol saved you a tomato.'],
+      member: ['Morning, brother.', 'Count your days. Nobody else\'s.', 'Sol saved you a tomato.', 'Show me your arm in five years. Then we\'ll talk.'],
     },
   },
 };

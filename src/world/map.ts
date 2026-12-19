@@ -41,7 +41,7 @@ export interface Deco {
   text?: string; color?: string; pts?: number[]; seed: number; size?: number; rot?: number; dash?: boolean;
 }
 /** Decoration mounted on a wall tile (signs, vents, windows...). x,y = wall tile; w = width in tiles. */
-export interface WallDeco { kind: string; x: number; y: number; w: number; text?: string; color?: string; seed: number }
+export interface WallDeco { kind: string; x: number; y: number; w: number; text?: string; color?: string; seed: number; cross?: boolean }
 const FLAT_DECOS = new Set(['rug', 'puddle', 'stain', 'oil', 'crack', 'line', 'text', 'hatch', 'sawdust', 'path', 'flowers', 'clover', 'leaves', 'floordrain', 'court', 'track', 'gravel', 'tiremarks', 'mat', 'rect', 'arrow', 'pebbles', 'rope']);
 
 export interface Light { x: number; y: number; r: number; color: string; intensity: number; room?: string; flicker?: number; kind?: 'ceiling' | 'lamp' | 'flood' | 'window' }
@@ -228,7 +228,12 @@ export class WorldMap {
       if (x % 4 === 1) W('window', x, 42);
       else if (x % 8 === 3) W('walllamp', x, 42);
     }
-    W('sign', 57, 42, 2, { text: 'YARD 13:00–17:00', color: '#2e4652' }); W('camera', 53, 42);
+    W('sign', 57, 42, 2, { text: 'YARD 13:00–17:00', color: '#2e4652' }); 
+    // crew tags: the Syndicate marks the weights, the Dock Boys own the court (and crossed out an old NSS tag there)
+    W('tag', 31, 42, 2, { text: 'NSS', color: '#b8322a' }); W('tag', 28, 42, 1, { text: '♠', color: '#1d1f24' });
+    W('tag', 62, 42, 2, { text: 'DB9', color: '#e8812c' }); W('tag', 78, 42, 2, { text: 'NSS', color: '#b8322a', cross: true });
+    W('tag', 36, 26, 1, { text: '||||', color: '#3e5b3a' }); W('tag', 34, 22, 1, { text: 'DB', color: '#e8812c' });
+W('camera', 53, 42);
     for (const x of [13, 20]) W('window', x, 42);
     W('sign', 18, 42, 2, { text: 'DELIVERIES', color: '#8a6a18' }); W('walllamp', 15, 42);
     // perimeter wall: lamps and cameras on the inner face

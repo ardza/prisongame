@@ -19,7 +19,7 @@ export interface Intel { id: string; fid: FID; kind: 'brawl' | 'stash' | 'drop' 
 
 export interface UWState {
   stand: Record<FID, number>;
-  joined: FID | null; joinDay: number;
+  joined: FID | null; joinDay: number; inked: FID[];
   init: { fid: FID; day: number; clean: number; ready?: boolean } | null;
   initFail: Partial<Record<FID, number>>;
   job: Job | null; jobDay: Partial<Record<FID, number>>;
@@ -40,7 +40,7 @@ export interface UWState {
 }
 
 const fresh = (): UWState => ({
-  stand: { table: 0, pier: -5, count: 0 }, joined: null, joinDay: 0, init: null, initFail: {},
+  stand: { table: 0, pier: -5, count: 0 }, joined: null, joinDay: 0, inked: [], init: null, initFail: {},
   job: null, jobDay: {}, snitch: 0, informed: [], intel: [], usedIntel: [], debt: null, hit: null, hassle: {}, guards: {},
   deliveries: [], shakePlan: null, events: { day: 0, list: [] }, fish: 0, letterI: 0, lastMail: 0, visitDay: 0,
   shock: { table: 0, pier: 0, count: 0 }, prevMult: {}, gamble: { day: 0, hands: 0, net: 0 }, seen: {},
@@ -88,7 +88,7 @@ export class Underworld {
       let f: FID | null = null;
       if (p.key) f = lead[p.key] || null;
       else if (p.cell) { const i = seen[p.cell] || 0; seen[p.cell] = i + 1; f = plan[p.cell]?.[i] ?? null; }
-      if (f) { this.members.set(p.id, f); p.ap = { ...p.ap, accent: FACTIONS[f].accent }; }
+      if (f) { this.members.set(p.id, f); p.ap = { ...p.ap, accent: FACTIONS[f].accent, ink: f }; }
     }
     // two new fish wait off-island until their ferry comes in
     for (let i = 0; i < 2; i++) {
@@ -555,7 +555,8 @@ export class Underworld {
     this.s.stand[f] = Math.max(this.s.stand[f], 50);
     for (const r of FACTIONS[f].rivals) this.adjust(r, -20, 'you picked a side');
     for (const o of FIDS) if (o !== f && !FACTIONS[f].rivals.includes(o)) this.adjust(o, -3, '', true);
-    g.player.ap = { ...g.player.ap, accent: FACTIONS[f].accent };
+    g.player.ap = { ...g.player.ap, accent: FACTIONS[f].accent, ink: f };
+    if (!this.s.inked.includes(f)) { this.s.inked.push(f); this.log(`Got the ${FACTIONS[f].initials} ink. ${FACTIONS[f].tattoo.split('.')[0]}.`); }
     if (f === 'table' && g.flags.viktor_deal === 'refused' && !g.flags.brick_settled) { g.flags.brick_settled = true; g.calm('brick'); }
     g.notify(`You're ${f === 'pier' ? 'a Dock Boy' : f === 'table' ? 'in the Syndicate' : 'counted with the Old Heads'} now. ${f === 'pier' ? 'Orange strip on your sleeve.' : f === 'table' ? 'Red thread on your sleeve.' : 'Green twine on your wrist.'}`, 'good');
     g.mood(8);
@@ -566,7 +567,7 @@ export class Underworld {
     if (this.s.joined !== f) return;
     this.s.joined = null;
     g.player.ap = { ...g.player.ap, accent: undefined };
-    g.notify(`You're out of ${FACTIONS[f].name}. ${why}`, 'bad');
+    g.notify(`You're out of ${FACTIONS[f].name}. ${why} The ${FACTIONS[f].initials} ink stays — everybody who sees it will remember.`, 'bad');
     this.log(`Left ${FACTIONS[f].name}. ${why}`);
   }
 
@@ -658,7 +659,9 @@ export class Underworld {
     if (!s) return;
     this.s = { ...fresh(), ...s };
     const g = this.g;
-    if (this.s.joined) g.player.ap = { ...g.player.ap, accent: FACTIONS[this.s.joined].accent };
+    if (!Array.isArray(this.s.inked)) this.s.inked = this.s.joined ? [this.s.joined] : [];
+    const ink = this.s.joined || this.s.inked[this.s.inked.length - 1];
+    g.player.ap = { ...g.player.ap, accent: this.s.joined ? FACTIONS[this.s.joined].accent : undefined, ink };
     for (let i = 0; i < Math.min(this.s.fish, this.fishP.length); i++) this.ev.landFish(this.fishP[i], true);
     for (const p of g.people) if (p.kind === 'guard') this.guards.ensure(p);
   }

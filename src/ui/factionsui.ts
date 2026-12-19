@@ -136,12 +136,13 @@ export function renderFactionsTab(g: Game, c: HTMLElement) {
     const row = el('div', 'fx-fac'); row.style.setProperty('--c', F.accent);
     const cv = document.createElement('canvas'); cv.width = 192; cv.height = 192;
     const lead = NAMED.find((n) => n.key === F.leader);
-    if (lead) drawPortrait(cv.getContext('2d')!, lead.ap, 192);
+    if (lead) drawPortrait(cv.getContext('2d')!, { ...lead.ap, ink: f }, 192);
     const metLeader = g.flags[`met_${F.leader}`] || (f === 'table' && g.flags.met_clerk);
     const members = u.memberList(f).filter((p) => !p.hidden).length;
-    const mid = el('div', '', `<h4 style="color:${F.accent}">${F.name}</h4><div class="creed">${F.creed}</div>
+    const mid = el('div', '', `<h4 style="color:${F.accent}">${F.name} <span class="fx-tag" style="letter-spacing:0.12em">${F.initials}</span></h4><div class="creed">${F.creed}</div>
       <p>${F.blurb}</p>
       <p><b style="color:var(--ink)">Leader:</b> ${metLeader ? F.leaderName : 'someone you haven\'t met yet'} · <b style="color:var(--ink)">Members:</b> ${members} · <b style="color:var(--ink)">Turf:</b> ${F.turfName.yard} (yard), ${F.turfName.free} (evenings)</p>
+      <p><b style="color:var(--ink)">Ink:</b> ${F.tattoo}${u.s.inked.includes(f) ? ' <i style="color:var(--ink-dim)">You carry it.</i>' : ''}</p>
       <p><b style="color:var(--ink)">What they offer:</b></p><ul>${F.offers.map((o) => `<li>${o}</li>`).join('')}</ul>
       <p><b style="color:var(--ink)">To join:</b> ${F.initiation} <i>(Needs standing ${F.joinNeed}+.)</i></p>`);
     const word = u.standingWord(f);
