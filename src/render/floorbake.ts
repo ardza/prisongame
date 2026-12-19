@@ -67,7 +67,8 @@ export class FloorBaker {
     const ri = this.m.roomAt[y * MAP_W + x];
     if (ri < 0) return '';
     const id = this.m.rooms[ri].id;
-    if (id.startsWith('cell') && id !== 'cellblock') return 'cell';
+    if (id.startsWith('cellblock')) return 'cellblock';
+    if (id.startsWith('cell')) return 'cell';
     return id;
   }
   private tex(t: T, x: number, y: number) { return floorTex(t, tileVariant(x, y), t === T.TILEFLOOR || t === T.CONCRETE || t === T.CELLFLOOR ? this.styleAt(x, y) : ''); }

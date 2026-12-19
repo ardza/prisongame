@@ -1,5 +1,19 @@
-// Greywater — the wider population: Cell Block B, the extra officers, simulation level of detail,
-// and turnover (deaths, releases, the morning ferry, men who come back).
+// Greywater — the wider population: Cell Blocks B, C and D, the extra officers, the block timetable,
+// simulation level of detail, and turnover (deaths, releases, the morning ferry, men who come back).
+//
+// ── Layout ──  A (main building, cells 1..11, the story cast) · B (cells 12..23) and C (24..35) mirrored
+//   either side of the spine south of the yard · D (36..47) at the spine's south end. See map.buildSouthBlocks.
+//   ~70 prisoners, player included: Block A full (22), the south blocks 15–16 each, a few bunks spare.
+//
+// ── Timetable ──  Staggered calls for the 54-seat canteen (see timetable()): B and D, the longest walks, are
+//   called first (06:36 after the count, 11:40, and out of an early shower for dinner); C at 11:50 / 17:50
+//   and last at breakfast; A a quarter hour into lunch and dinner. Each man eats POP.eatMins, then leaves.
+//   Showers: B/D 17:00–17:30, A/C 17:30–18:00.
+//
+// ── Turnover ──  Releases are not replaced one for one. Each NPC death adds one to `replaceOwed`; every ferry
+//   day brings 1–2 of what is owed. Separately, a newcomer (or a man coming back) arrives about once every
+//   7–14 days (`nextFreshDay`), skipped and rescheduled when the prison is at capacity. So the count drifts a
+//   little under target over a long sentence and refills slowly after a bad week.
 //
 // ── Public API (other systems call these) ──
 //   pop.kill(p, cause, by?, opts?)  An inmate dies. Never the player; never a named (story) character
@@ -13,16 +27,18 @@
 //   pop.isDead(p)                   true once kill() has run (body may still be on the floor).
 //   pop.release(p)                  walks a generic inmate out of the gate now (time served).
 //   pop.living()                    living inmates, player included (hidden story fish count once landed).
-//   pop.blockOf(p)                  'A' | 'B' | null (by cell).
+//   pop.blockOf(p)                  'A' | 'B' | 'C' | 'D' | null (by cell).
+//   pop.floor(p)                    the spot list for loitering on his own block's floor ('blockFloor' for A).
+//   pop.replaceOwed / nextFreshDay  turnover state (see above); POP.replacePerFerry / POP.freshDays tune it.
 //   pop.memorial                    names on the Old Heads' tally (newest last).
 //
 // ── Hooks into Game (one-liners) ──
 //   constructor: after Underworld · goalFor: pop.goal(p) first · update: pop.update(dt) after the NPC loop,
 //   NPC loop: pop.lodDt(p, dt) · knockout: pop.onKO(p, by) · onMinute: pop.onMinute(t) · canPass: pop.canPass(p, d)
-//   walkTo: pop.pathOK() · serialize/load: pop.save() / pop.load(s.pop)
+//   walkTo: pop.pathOK() · serialize/load: pop.save() / pop.load(s.pop) · goalFor work/free: pop.floor(p)
 import type { Game } from './game';
 import type { Person } from './person';
-import type { Door } from '../world/map';
+import type { Door, BlockId } from '../world/map';
 import { makePerson } from './person';
 import { TILE } from '../world/map';
 import { RNG, dist } from '../core/util';
@@ -36,14 +52,16 @@ import {
 
 /** Tuning: everything that sets the pace of turnover lives here. */
 export const POP = {
-  target: 50,                 // prisoners, player included
+  target: 70,                 // prisoners, player included (what the blocks are filled to at the start)
+  capacity: 70,               // the fortnightly newcomer is skipped (and rescheduled) at or above this many
   ferryDays: [1, 3, 5],       // Mon, Wed, Fri (g.day % 7)
   ferryAt: 580,               // 09:40
-  arrivals: [0.3, 0.5, 0.2],  // chance of 0 / 1 / 2 arrivals on a ferry day when below target
+  replacePerFerry: [1, 2],    // deaths are replaced: each ferry day brings this many (min..max) of what is owed
+  freshDays: [7, 14],         // and one new face arrives every this-many days, deaths or not
   returnChance: 0.4,          // an arrival is a returning prisoner (if someone has been out 4+ days)
   gangShare: 0.37,            // crews stay a minority: about 35–40% of inmates
   lifers: 0.22,               // share of generic inmates with no release date
-  sentence: [4, 240],          // days left for the rest (≈ one release every week or two)
+  sentence: [4, 240],         // days left for the rest (≈ one release every week or two)
   koDeath: 0.008,             // chance a knockout kills (plus frailty)
   koDeathFrail: 0.05,
   koDeathAgain: 0.06,         // second knockout the same day ("beaten while already hurt")
@@ -54,6 +72,7 @@ export const POP = {
   lodFar: { x: 1100, y: 680 },// off-screen distance (px) beyond which inmates tick at 1/3 rate
   pathBudget: 8,              // A* runs per frame
   lockMinutes: 45,            // soft lockdown after a violent death
+  eatMins: 22,                // how long a man sits over a meal once he reaches the canteen
 };
 
 const VIOLENT = new Set(['beating', 'shanked', 'riot', 'stabbed', 'killed']);
@@ -70,6 +89,20 @@ interface Death { p: Person; cause: string; by?: Person; violent: boolean; t: nu
 interface Leaving { p: Person; t: number; said: boolean }
 
 const A = (x: number, y: number) => ({ x: x * TILE + 16, y: y * TILE + 16 });
+/** Patrols of the extra officers (tile coords). Corridors: B y72 x13..44 · C y72 x51..82 · D y86 x32..63; the spine is x47..48. */
+const DAY_ROUTES: Record<string, [number, number][]> = {
+  'Ofc. Kaplan': [[13, 72], [44, 72], [28, 68], [28, 76], [13, 72], [28, 72]],
+  'Ofc. Ruiz': [[60, 24], [80, 24], [74, 24], [85, 34], [74, 24], [45, 24]],
+  'Ofc. Vance': [[30, 60], [47, 61], [47, 70], [47, 61], [66, 61], [75, 58], [47, 61]],
+  'Ofc. Sutter': [[28, 72], [29, 64], [29, 58], [40, 60], [29, 64], [13, 72], [44, 72]],
+  'Ofc. Haskell': [[51, 72], [82, 72], [66, 68], [67, 76], [66, 72], [66, 64], [66, 58], [66, 64]],
+  'Ofc. Merritt': [[32, 86], [63, 86], [47, 82], [48, 89], [47, 86], [47, 76], [47, 86]],
+  'Ofc. Lynch': [[47, 64], [47, 78], [47, 84], [58, 86], [47, 84], [47, 64], [29, 61], [66, 61], [47, 61]],
+};
+/** Round-the-clock officers walk only their block's corridor after lights out (two waypoints = the night beat). */
+const NIGHT_ROUTES: Record<string, [number, number][]> = {
+  'Ofc. Sutter': [[13, 72], [44, 72]], 'Ofc. Haskell': [[51, 72], [82, 72]], 'Ofc. Merritt': [[32, 86], [63, 86]],
+};
 const INTAKE = { x: 74, y: 24 };
 const INFIRMARY = [{ x: 47, y: 31 }, { x: 47, y: 32 }];
 
@@ -87,11 +120,16 @@ export class Population {
   lockUntil = 0;
   natural: { gid: string; at: number; cause: string; day: number } | null = null;
   pendingRelease: string[] = [];
+  /** deaths not yet replaced by the ferry (1–2 come per ferry day) */
+  replaceOwed = 0;
+  /** the day on or after which the next unprompted newcomer comes in on the ferry */
+  nextFreshDay = 0;
   private nextGid = 1;
   private frame = 0; private paths = 0;
   private lodAcc = new Map<number, number>();
   private barkT = 4; private mournUntil = 0; private mournFid: FID | null = null;
   private crowdOf = new Map<number, { x: number; y: number }>();
+  private meals = new Map<number, { M: number; day: number; at: number }>();
   private stripped = new Map<number, unknown>();
   private recog: { p: Person; until: number } | null = null;
 
@@ -101,9 +139,10 @@ export class Population {
     let ai = 0;
     for (const p of g.people) if (p.kind === 'inmate' && !p.key && !g.uw.fishP.includes(p)) this.info.set(p.id, this.traits(`A${ai++}`));
     g.uw.fishP.forEach((p, i) => this.info.set(p.id, { ...this.traits(`F${i}`), sentence: this.rng.int(60, 300), age: this.rng.int(19, 24) }));
-    this.spawnBlockB();
+    this.spawnSouth();
     this.spawnGuards();
-    for (const [x, y] of [[9.5, 80.5], [85.5, 80.5]]) g.searchlights.push({ x: x * TILE + 16, y: y * TILE + 16, cx: 0, cy: 0, r: 2.6 * TILE, a: this.rng.range(0, 6.28), spd: this.rng.range(0.25, 0.4) });
+    this.nextFreshDay = g.day + this.rng.int(POP.freshDays[0], POP.freshDays[1]);
+    for (const [x, y] of [[9.5, 92.5], [85.5, 92.5]]) g.searchlights.push({ x: x * TILE + 16, y: y * TILE + 16, cx: 0, cy: 0, r: 2.6 * TILE, a: this.rng.range(0, 6.28), spd: this.rng.range(0.25, 0.4) });
   }
 
   // ───────────────────────── setup ─────────────────────────
@@ -140,28 +179,35 @@ export class Population {
     this.info.set(p.id, info);
     return p;
   }
-  /** Block B: 13 cells of two (26 men); the last cell (25) is held for the two story fish off the ferry. */
-  private spawnBlockB() {
-    const g = this.g, B = g.map.cells.filter((c) => c.block === 'B');
-    // crews by tier, the way a real block clusters: Syndicate top-west, Old Heads top-middle, Dock Boys bottom-east
-    const plan: Record<number, (FID | null)[]> = { 12: ['table', 'table'], 13: ['table', null], 14: ['count', null], 15: ['count', null], 20: [null, 'count'], 22: ['pier', null], 23: ['pier', 'pier'], 24: ['pier', null] };
+  /** Blocks B, C, D: 46 men over 35 cells (most doubled, a few singles and empty cells for the ferry);
+   *  the last Block B cell (23) is held for the two story fish off the ferry. Crews cluster by block the way
+   *  real tiers do: the Syndicate on B (west, by the weights), the Dock Boys on C (east, by the court),
+   *  the Old Heads on D, each with a few strays elsewhere. 17 of 46 inked (with Block A, ~37% overall). */
+  private spawnSouth() {
+    const g = this.g;
+    const OCC: Record<string, number[]> = { B: [2, 2, 1, 2, 2, 0, 2, 1, 2, 0, 1, 0], C: [2, 2, 2, 0, 1, 2, 2, 1, 2, 2, 0, 0], D: [2, 1, 2, 2, 0, 2, 2, 2, 0, 1, 1, 0] };
+    const CREW: Record<string, Record<number, (FID | null)[]>> = {
+      B: { 0: ['table', 'table'], 1: ['table', null], 3: [null, 'table'], 6: [null, 'pier'], 8: ['count', null] },
+      C: { 4: ['pier'], 5: ['pier', 'pier'], 8: ['pier', null], 1: [null, 'table'], 6: ['count', null] },
+      D: { 2: ['count', null], 3: [null, 'count'], 7: ['count', null], 0: ['table', null], 5: [null, 'pier'] },
+    };
     let bi = 0;
-    for (const c of B.slice(0, -1)) for (let s = 0; s < 2; s++) {
-      const p = this.spawnInmate(c.id, s, this.traits(`B${bi++}`));
-      const f = plan[c.id]?.[s];
-      if (f) g.uw.enlist(p, f);
+    for (const blk of ['B', 'C', 'D']) {
+      const cells = g.map.cells.filter((c) => c.block === blk);
+      cells.forEach((c, i) => {
+        for (let s = 0; s < (OCC[blk][i] || 0); s++) {
+          const p = this.spawnInmate(c.id, s, this.traits(`B${bi++}`));
+          const f = CREW[blk][i]?.[s];
+          if (f) g.uw.enlist(p, f);
+        }
+      });
     }
-    const last = B[B.length - 1];
-    g.uw.fishP.forEach((f) => { f.cell = last.id; });
+    const fishCell = g.map.cells.filter((c) => c.block === 'B').pop()!;
+    g.uw.fishP.forEach((f) => { f.cell = fishCell.id; });
   }
   private spawnGuards() {
     const g = this.g, r = this.rng;
-    const routes: Record<string, [number, number][]> = {
-      'Ofc. Kaplan': [[37, 71], [73, 71], [57, 67], [57, 75], [37, 71], [57, 71]],
-      'Ofc. Ruiz': [[60, 24], [80, 24], [74, 24], [85, 34], [74, 24], [45, 24]],
-      'Ofc. Vance': [[30, 60], [50, 61], [57, 61], [75, 58], [57, 61]],
-      'Ofc. Sutter': [[57, 71], [57, 63], [57, 58], [70, 60], [57, 63], [36, 71], [73, 71]],
-    };
+    const routes = DAY_ROUTES;
     EXTRA_GUARDS.forEach((eg, i) => {
       const ap: Appearance = { skin: r.pick(SKIN_TONES), hairStyle: eg.name === 'Ofc. Ruiz' ? 5 : r.int(0, 2), hairColor: r.pick(HAIR_COLORS), facial: eg.name === 'Ofc. Ruiz' ? 0 : r.int(0, 4), build: r.int(1, 3), mark: 0, outfit: 'guard' };
       const rt = routes[eg.name];
@@ -173,7 +219,9 @@ export class Population {
   }
 
   // ───────────────────────── queries ─────────────────────────
-  blockOf(p: Person): 'A' | 'B' | null { const c = p.cell ? this.g.map.cells[p.cell - 1] : null; return c ? c.block : null; }
+  blockOf(p: Person): BlockId | null { const c = p.cell ? this.g.map.cells[p.cell - 1] : null; return c ? c.block : null; }
+  /** Spot list for hanging about on his own block's floor (free time, work without a job). */
+  floor(p: Person) { const b = this.blockOf(p); return !b || b === 'A' ? 'blockFloor' : `blockFloor${b}`; }
   isDead(p: Person) { return this.deadIds.has(p.id); }
   living() { return this.g.people.filter((p) => (p.kind === 'inmate' || p.kind === 'player') && !this.deadIds.has(p.id) && !this.leaving.has(p.id) && !(p.hidden && p.x < -100)); }
   private occupancy() {
@@ -184,17 +232,20 @@ export class Population {
   private near(p: { x: number; y: number }, w = 760, h = 460) { const pl = this.g.player; return Math.abs(p.x - pl.x) < w && Math.abs(p.y - pl.y) < h; }
   private gateDoors(p: Person): Door[] {
     const m = this.g.map, c = p.cell ? m.cells[p.cell - 1] : null;
-    const tags = c?.block === 'B' ? ['blockgateB', 'bwalkgate', 'yarddoor'] : ['blockgate'];
+    const b = c?.block;
+    const tags = b && b !== 'A' ? [`blockgate${b}`, `walkgate${b}`, 'yarddoor'] : ['blockgate'];
     return [c?.door, ...m.doors.filter((d) => d.tag && tags.includes(d.tag))].filter(Boolean) as Door[];
   }
   /** Doors an inmate's block uses on the way home (for the lights-out safety net). */
   homeDoors(p: Person) { return this.gateDoors(p); }
 
   // ───────────────────────── hooks ─────────────────────────
-  /** Block B men may always pass the yard door: it is their only way between the main building and their block
-   *  (their own gate and the walk still lock at lights-out). The player never gets this. */
+  /** Men from the south blocks (B, C, D) may always pass the yard door: it is their only way between the main
+   *  building and their block (their own gate and walk still lock at lights-out). The player never gets this. */
   canPass(p: Person, d: Door) {
-    return d.lock === 'yard' && p.kind === 'inmate' && this.blockOf(p) === 'B';
+    if (d.lock !== 'yard' || p.kind !== 'inmate') return false;
+    const b = this.blockOf(p);
+    return !!b && b !== 'A';
   }
   /** Path budget: false when this frame already ran its share of A* searches. */
   pathOK() { if (this.paths >= POP.pathBudget) return false; this.paths++; return true; }
@@ -210,7 +261,7 @@ export class Population {
   }
 
   /** Goals that outrank the ambient plan: stretcher crews, the crowd round a body, men walking out,
-   *  a soft lockdown, and the block timetable (Block B is called early because its walk is long). */
+   *  a soft lockdown, and the block timetable (two sittings; B and D are called early because their walk is long). */
   goal(p: Person): { x: number; y: number; tag: string } | null {
     const g = this.g;
     if (p.kind === 'staff' && p.name === 'Orderly') { const d = this.deaths.find((x) => x.carriers.includes(p)); return d ? this.carrierGoal(d, p) : { ...INFIRMARY[0], tag: 'pop' }; }
@@ -225,15 +276,42 @@ export class Population {
     if (p.key) return null;
     const t = g.time % 1440, pr = g.period.id;
     const S = g.map.spots, pick = (n: string) => { const a = S[n]; const s = a[(p.id * 7 + Math.floor(g.time / 45)) % a.length]; return { ...s, tag: n }; };
-    const B = c.block === 'B';
+    return this.timetable(p, c.block, t, pr, pick, cell);
+  }
+
+  /** The block timetable. The canteen seats 54 and the walk from the south blocks takes most of a meal, so
+   *  blocks are called at different times and every man eats for POP.eatMins once he gets there, then leaves:
+   *  B and D are called first (straight after the count, 20 minutes before lunch, out of an early shower),
+   *  C ten minutes before the bell, A — two minutes away — a quarter of an hour after it. Breakfast is
+   *  squeezed by the 06:35 count, so there A eats first (07:00), B/D next, and C is let out last (07:25)
+   *  and finishes into the work period.
+   *  Showers: B and D 17:00–17:30 (the rest of them go straight in to dinner), A and C 17:30–18:00.
+   *  Story characters (p.key) never get here. */
+  private timetable(p: Person, blk: BlockId, t: number, pr: string, pick: (n: string) => { x: number; y: number; tag: string }, cell: { x: number; y: number; tag: string }) {
+    const first = blk === 'B' || blk === 'D';
+    const home = () => pick(blk === 'A' ? 'blockFloor' : `blockFloor${blk}`);
     if (pr === 'shower') {
-      const myTurn = B ? t < 1050 : t >= 1050;
-      if (B && t >= 1050) return pick('canteenSeat'); // straight on to dinner: first sitting
-      if (!myTurn) return null;
-      return p.id % 2 ? pick('shower') : cell;
+      if (first) return t < 1050 && p.id % 2 ? pick('shower') : this.eat(p, 1080, t, pick) || home();
+      return t < 1050 ? cell : p.id % 2 ? pick('shower') : blk === 'C' && t >= 1070 ? this.eat(p, 1080, t, pick) || home() : cell;
     }
-    if (B && ((pr === 'rollcall' && t >= 400 && t < 420) || (pr === 'work' && t >= 700))) return pick('canteenSeat');
-    return null;
+    if (first && ((pr === 'rollcall' && t >= 396 && t < 420) || (pr === 'work' && t >= 700))) return this.eat(p, t < 600 ? 420 : 720, t, pick) || home();
+    if (blk === 'C' && pr === 'work' && t >= 710) return this.eat(p, 720, t, pick) || home();
+    if (blk === 'C' && pr === 'work' && t < 520) { const e = this.eat(p, 420, t, pick); if (e) return e; } // C breakfasts last, into work time
+    if (pr !== 'meal') return null;
+    const M = t < 600 ? 420 : t < 900 ? 720 : 1080;
+    if (blk === 'A' && M !== 420 && t < M + 15) return home(); // the first men in from the south get the seats
+    if (blk === 'C' && M === 420 && t < 445) return cell;      // ...and at breakfast A eats first, C goes last
+    return this.eat(p, M, t, pick) || (M === 420 && p.job ? pick(`job_${p.job}`) : home());
+  }
+  /** Canteen for meal M: the serving line, then a seat for POP.eatMins. null once he has eaten. */
+  private eat(p: Person, M: number, t: number, pick: (n: string) => { x: number; y: number; tag: string }) {
+    const g = this.g, e = this.meals.get(p.id), day = g.day;
+    if (e && e.M === M && e.day === day) {
+      if (t - e.at >= POP.eatMins) return null;
+      return t - e.at < 5 ? pick('servingLine') : pick('canteenSeat');
+    }
+    if (g.roomOf(p)?.id === 'canteen') this.meals.set(p.id, { M, day, at: t });
+    return pick('servingLine');
   }
 
   update(dt: number) {
@@ -272,6 +350,7 @@ export class Population {
     if (p.key && !opts.allowNamed) return false;
     const violent = VIOLENT.has(cause);
     this.deadIds.add(p.id);
+    this.replaceOwed++; // the ferry will bring someone for his bunk, in time
     p.dead = true;
     p.hp = 0; p.ko = 1e9; p.hostile = false; p.sleeping = false; p.moving = false; p.path = []; p.act = undefined; p.bark = undefined; p.barkT = 0; p.carry = false;
     this.leaving.delete(p.id);
@@ -459,22 +538,27 @@ export class Population {
   }
 
   // ───────────────────────── the ferry ─────────────────────────
+  /** Ferry day. Deaths are replaced a man or two at a time (a bad week refills over weeks, not overnight);
+   *  releases are not replaced, only offset by the occasional unprompted newcomer every 7–14 days. */
   private ferry() {
     const g = this.g, r = g.rng;
-    const deficit = POP.target - this.living().length - g.uw.fishP.filter((f) => f.hidden).length;
-    if (deficit <= 0) return;
-    const roll = r.next(); const n = Math.min(deficit, roll < POP.arrivals[0] ? 0 : roll < POP.arrivals[0] + POP.arrivals[1] ? 1 : 2);
     const names: string[] = [];
     let back: Person | null = null;
-    for (let i = 0; i < n; i++) {
-      const p = this.arrive();
-      if (!p) break;
-      names.push(this.nm(p));
-      if (this.info.get(p.id)?.returned) back = p;
+    const land = () => { const p = this.arrive(); if (!p) return false; names.push(this.nm(p)); if (this.info.get(p.id)?.returned) back = p; return true; };
+    if (this.replaceOwed > 0) {
+      const n = Math.min(this.replaceOwed, r.int(POP.replacePerFerry[0], POP.replacePerFerry[1]));
+      for (let i = 0; i < n && land(); i++) this.replaceOwed--;
+    }
+    if (g.day >= this.nextFreshDay) {
+      if (this.headcount() < POP.capacity) land();
+      this.nextFreshDay = g.day + r.int(POP.freshDays[0], POP.freshDays[1]);
     }
     if (!names.length) return;
-    g.notify(`The morning ferry is in: ${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} being processed at Intake.${back ? ` One face is familiar — ${this.nm(back)} is back.` : ''}`, 'info');
+    const b = back as Person | null;
+    g.notify(`The morning ferry is in: ${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} being processed at Intake.${b ? ` One face is familiar — ${this.nm(b)} is back.` : ''}`, 'info');
   }
+  /** Prisoners on the books: the living, plus story fish still on their way. */
+  headcount() { return this.living().length + this.g.uw.fishP.filter((f) => f.hidden && !this.deadIds.has(f.id)).length; }
   /** One new (or returning) prisoner walks in from Intake and is given a free bunk. */
   arrive(): Person | null {
     const g = this.g, r = g.rng, occ = this.occupancy();
@@ -497,7 +581,8 @@ export class Population {
       p = this.spawnInmate(c.id, slot, inf);
       const inmates = g.people.filter((q) => q.kind === 'inmate' && !q.hidden && !this.deadIds.has(q.id));
       const share = inmates.filter((q) => g.uw.fidOf(q)).length / Math.max(1, inmates.length);
-      if (r.chance(share < POP.gangShare ? 0.4 : 0.08)) fid = c.block === 'B' ? (c.top ? (c.x < 55 ? 'table' : 'count') : 'pier') : r.pick(['table', 'pier', 'count'] as FID[]);
+      const home: Partial<Record<BlockId, FID>> = { B: 'table', C: 'pier', D: 'count' };
+      if (r.chance(share < POP.gangShare ? 0.4 : 0.08)) fid = home[c.block] && r.chance(0.7) ? home[c.block]! : r.pick(['table', 'pier', 'count'] as FID[]);
       g.uw.log(`${this.nm(p)} (GW-${p.ap.number}) came in on the ferry. Cell ${c.id}.`);
     }
     if (fid) g.uw.enlist(p, fid);
@@ -508,15 +593,17 @@ export class Population {
   }
 
   // ───────────────────────── staffing ─────────────────────────
-  /** Kaplan, Ruiz and Vance are day shift; Sutter walks Block B round the clock (corridor only at night). */
+  /** Kaplan, Ruiz, Vance and Lynch are day shift; Sutter (B), Haskell (C) and Merritt (D) walk their blocks
+   *  round the clock (corridor only at night). */
   private nightShift(t: number) {
     const g = this.g, night = t >= 1335 || t < 355;
     for (const p of g.people) {
       if (p.kind !== 'guard' || g.scene.owns(p) || p.gstate === 'chase') continue;
       const eg = EXTRA_GUARDS.find((e) => e.name === p.name); if (!eg) continue;
       if (eg.night) {
-        if (night && p.route && p.route.length !== 2) { p.route = [{ x: 36, y: 71 }, { x: 73, y: 71 }]; p.routeI = 0; }
-        if (!night && p.route?.length === 2) { p.route = [[57, 71], [57, 63], [57, 58], [70, 60], [57, 63], [36, 71], [73, 71]].map(([x, y]) => ({ x, y })); p.routeI = 0; }
+        const nr = NIGHT_ROUTES[p.name];
+        if (night && nr && p.route && p.route.length !== 2) { p.route = nr.map(([x, y]) => ({ x, y })); p.routeI = 0; }
+        if (!night && p.route?.length === 2) { p.route = DAY_ROUTES[p.name].map(([x, y]) => ({ x, y })); p.routeI = 0; }
         continue;
       }
       if (night && !p.hidden) { p.hidden = true; p.x = 74 * TILE + 16; p.y = 30 * TILE + 16; p.path = []; p.alert = 0; p.gstate = 'patrol'; }
@@ -550,6 +637,12 @@ export class Population {
   }
 
   // ───────────────────────── save / load ─────────────────────────
+  /** An older save can leave the player standing where a wall is now (the map grew): put him back in his cell. */
+  private unstick() {
+    const g = this.g, pl = g.player, tx = Math.floor(pl.x / TILE), ty = Math.floor(pl.y / TILE);
+    if (!g.map.solidAt(tx, ty)) return;
+    const c = g.map.cells[(pl.cell || 3) - 1]; pl.x = (c.x + 2) * TILE + 16; pl.y = (c.y + 1) * TILE + 16;
+  }
   private byGid(gid: string) { for (const p of this.g.people) if (this.info.get(p.id)?.gid === gid) return p; return null; }
   save() {
     const g = this.g, live: Record<string, { s: number; r: number; k?: number }> = {}, arrivals: ArrivalRec[] = [];
@@ -562,11 +655,15 @@ export class Population {
     // anyone dead or walking out right now is gone for good in the save
     const gone = [...this.dead.map((d) => d.gid), ...[...this.leaving.values()].map((l) => this.info.get(l.p.id)!.gid)];
     const released = [...this.released, ...[...this.leaving.values()].map((l) => { const inf = this.info.get(l.p.id)!; return { gid: inf.gid, name: l.p.name, nick: l.p.nick, ap: l.p.ap, fid: g.uw.fidOf(l.p), rel: l.p.rel, rep: inf.rep, age: inf.age, frail: inf.frail, persona: inf.persona, day: g.day, times: (inf.returned || 0) + 1 }; })];
-    return { v: 1, nextGid: this.nextGid, live, arrivals, dead: this.dead, gone, released, memorial: this.memorial, natural: this.natural, pendingRelease: this.pendingRelease, lockUntil: this.lockUntil };
+    return { v: 2, nextGid: this.nextGid, live, arrivals, dead: this.dead, gone, released, memorial: this.memorial, natural: this.natural, pendingRelease: this.pendingRelease, lockUntil: this.lockUntil, replaceOwed: this.replaceOwed, nextFreshDay: this.nextFreshDay };
   }
   load(s: any) {
-    if (!s) return; // a save from before Block B: the new population simply moves in
     const g = this.g;
+    this.unstick();
+    this.nextFreshDay = g.day + this.rng.int(POP.freshDays[0], POP.freshDays[1]);
+    if (!s) return; // a save from before Block B: the new population simply moves in
+    this.replaceOwed = s.replaceOwed || 0;
+    if (typeof s.nextFreshDay === 'number') this.nextFreshDay = s.nextFreshDay;
     this.nextGid = s.nextGid || 1; this.dead = s.dead || []; this.released = s.released || []; this.memorial = s.memorial || [];
     this.natural = s.natural || null; this.pendingRelease = s.pendingRelease || []; this.lockUntil = s.lockUntil || 0;
     const gone = new Set<string>([...(s.gone || []), ...this.released.map((r: RosterRec) => r.gid)]);
@@ -577,7 +674,11 @@ export class Population {
     }
     for (const a of (s.arrivals || []) as ArrivalRec[]) {
       if (!a.cell || !g.map.cells[a.cell - 1]) continue;
+      // saves from the two-block prison numbered Block B differently: if his old cell is full now, find him a bunk
+      if ((this.occupancy()[a.cell] || 0) >= 2) { const occ = this.occupancy(); const free = g.map.cells.find((c) => c.block !== 'A' && (occ[c.id] || 0) < 2 && !g.uw.fishP.some((f) => f.cell === c.id)); if (!free) continue; a.cell = free.id; }
       const occ = this.occupancy()[a.cell] || 0;
+      // a bigger prison draws more names from the pool: whoever took his name first gets another one
+      for (const q of g.people) if (q.name === a.name && !q.key && !this.info.get(q.id)?.arrival) q.name = this.nameFor();
       const p = this.spawnInmate(a.cell, Math.min(1, occ), { gid: a.gid, age: a.age, frail: a.frail, sentence: a.sentence, persona: a.persona, rep: a.rep, arrival: true, returned: a.returned }, { name: a.name, nick: a.nick || '', ap: a.ap });
       p.rel = a.rel; p.speed = a.speed || p.speed;
       if (a.fid) g.uw.enlist(p, a.fid);

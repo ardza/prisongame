@@ -163,7 +163,7 @@ export class Underworld {
     const f = this.fidOf(p);
     const t = this.tod();
     const pickT = (arr: [number, number][]) => { const s = arr[(p.id * 5 + Math.floor(g.time / 50)) % arr.length]; return { x: s[0], y: s[1], tag: 'turf' }; };
-    if (pr === 'yard' && this.yardClosed) { if (f) return pickT(FACTIONS[f].turf.free); const bf = g.map.spots.blockFloor; const s = bf[p.id % bf.length]; return { ...s, tag: 'inside' }; }
+    if (pr === 'yard' && this.yardClosed) { if (f) return pickT(FACTIONS[f].turf.free); const bf = g.map.spots[g.pop ? g.pop.floor(p) : 'blockFloor']; const s = bf[p.id % bf.length]; return { ...s, tag: 'inside' }; }
     if (!f || p.key === 'moss' || p.key === 'wrench' || p.key === 'jonah') return null;
     if (pr === 'yard') return pickT(FACTIONS[f].turf.yard);
     if (pr === 'free') return pickT(FACTIONS[f].turf.free);

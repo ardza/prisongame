@@ -233,11 +233,15 @@ export class Ambient {
       this.V('cards', this.ring(21 * TILE + 16, 16 * TILE + 18, 4, 21, { pose: 'cards', ctx: 'cards', grp: 'cards' }, 0));
       this.V('blockEast', this.ring(33 * TILE + 16, 16 * TILE + 20, 4, 21, { ctx: 'block', grp: 'blockE' }, 0.5).map((s, i) => ({ ...s, pose: i === 2 ? 'crossed' : undefined })));
       this.V('blockWest', this.ring(16 * TILE + 16, 16 * TILE + 20, 3, 19, { ctx: 'block', grp: 'blockW' }, 0.2));
-      // Block B's own corridor: TV at the east end, a card game west, two knots of talk
-      this.V('tvB', [this.S(72, 70, { pose: 'crossed' }), this.S(72, 71), this.S(71, 72, { pose: 'crossed' })].map((s) => ({ ...s, look: { x: 74 * TILE + 16, y: 70 * TILE + 8 }, ctx: 'tv', grp: 'tvB' })));
-      this.V('cardsB', this.ring(39 * TILE + 16, 71 * TILE + 18, 4, 21, { pose: 'cards', ctx: 'cards', grp: 'cardsB' }, 0));
-      this.V('blockEastB', this.ring(65 * TILE + 16, 71 * TILE + 20, 4, 21, { ctx: 'block', grp: 'blockEB' }, 0.5).map((s, i) => ({ ...s, pose: i === 2 ? 'crossed' : undefined })));
-      this.V('blockWestB', this.ring(47 * TILE + 16, 71 * TILE + 20, 3, 19, { ctx: 'block', grp: 'blockWB' }, 0.2));
+      // the south blocks' own corridors: TV at the outer end, a card game at the other, two knots of talk
+      for (const b of Object.values(g.map.blocks)) {
+        if (!b) continue;
+        const k = b.id, sx = b.tvWest ? 1 : -1, tv = b.tv;
+        this.V(`tv${k}`, [this.S(tv.x + 2 * sx, tv.y, { pose: 'crossed' }), this.S(tv.x + 2 * sx, tv.y + 1), this.S(tv.x + 3 * sx, tv.y + 2, { pose: 'crossed' })].map((s) => ({ ...s, look: { x: tv.x * TILE + 16, y: tv.y * TILE + 8 }, ctx: 'tv', grp: `tv${k}` })));
+        this.V(`cards${k}`, this.ring(b.cards.x * TILE + 16, b.cards.y * TILE + 18, 4, 21, { pose: 'cards', ctx: 'cards', grp: `cards${k}` }, 0));
+        this.V(`blockEast${k}`, this.ring(b.talkNear.x * TILE + 16, b.talkNear.y * TILE + 20, 4, 21, { ctx: 'block', grp: `blockE${k}` }, 0.5).map((s, i) => ({ ...s, pose: i === 2 ? 'crossed' : undefined })));
+        this.V(`blockWest${k}`, this.ring(b.talkFar.x * TILE + 16, b.talkFar.y * TILE + 20, 3, 19, { ctx: 'block', grp: `blockW${k}` }, 0.2));
+      }
       this.V('cardTable', [[45, 11, DOWN], [46, 11, DOWN], [47, 11, DOWN], [46, 13, UP], [45, 13, UP]].map(([x, y, d]) => this.S(x, y, { dir: d, pose: 'cards', ctx: 'cards', grp: 'cardTable' })));
       this.V('library', STATIONS.library.map(([x, y, pose, d]) => this.S(x, y, { pose, dir: d, ctx: 'library', grp: 'library' })));
       for (const job of ['laundry', 'kitchen', 'workshop'] as const) this.V(job, STATIONS[job].map(([x, y, pose, d]) => this.S(x, y, { pose, dir: d, ctx: job, grp: job })));
@@ -269,9 +273,12 @@ export class Ambient {
   /** Where this inmate would like to be this hour, most wanted first. */
   private prefs(p: Person): string[] {
     const list = this.prefsBase(p);
-    if (this.g.pop?.blockOf(p) !== 'B') return list;
-    const toB: Record<string, string> = { tv: 'tvB', cards: 'cardsB', blockEast: 'blockEastB', blockWest: 'blockWestB' };
-    return list.map((v) => toB[v] || v);
+    const b = this.g.pop?.blockOf(p);
+    if (!b || b === 'A') return list;
+    // south-block men keep to their own block in the evening (the main building's rooms are fine by day)
+    const late = this.g.period.id === 'free' && this.g.time % 1440 >= 1200;
+    const mine: Record<string, string> = { tv: `tv${b}`, cards: `cards${b}`, blockEast: `blockEast${b}`, blockWest: `blockWest${b}`, cardTable: `cards${b}`, library: late ? `blockWest${b}` : 'library' };
+    return list.map((v) => mine[v] || v);
   }
   private prefsBase(p: Person): string[] {
     const g = this.g, pr = g.period.id, f = g.uw.fidOf(p), k = p.key;
@@ -590,7 +597,7 @@ export class Ambient {
     const g = this.g, m = g.map, tx = Math.floor(gd.x / TILE), ty = Math.floor(gd.y / TILE), room = g.roomOf(gd)?.id;
     const night = g.isLockdown();
     // night round: stop at a cell, put the torch through the bars, have a word
-    if (night && (room === 'cellblock' || room === 'cellblockB') && g.rng.chance(0.4)) {
+    if (night && room?.startsWith('cellblock') && g.rng.chance(0.4)) {
       const c = m.cells.find((c) => Math.abs(c.door.x - tx) <= 1 && Math.abs(c.door.y - ty) <= 3);
       if (c) { const sy = c.top ? c.door.y + 1 : c.door.y - 1; return this.begin(gd, s, 'bars', 2.4, c.door.x, sy, Math.atan2((c.door.y - sy), 0)); }
     }

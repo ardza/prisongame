@@ -47,17 +47,23 @@ export const GOODBYE_LINES = ['That\'s it. That\'s the time.', 'Don\'t wait up, 
 export const FAREWELL_BARKS = ['Don\'t come back, man.', 'Go home.', 'See you in six months.', 'Lucky bastard.'];
 export const ARRIVAL_LINES = ['...Which block?', 'Where do I go?', 'Nobody said it\'d smell like this.', 'This is a mistake.'];
 
-// Four officers added for Block B and the bigger yard. Profiles follow the existing mix:
-// one takes cigarettes, one is straight, one is cruel, one does the job.
+// Seven officers added for Blocks B, C, D and the bigger yard. Profiles follow the existing mix:
+// some take a bribe, some are straight, some are cruel. `night` = round the clock on his block.
 export const EXTRA_GUARDS = [
   { name: 'Ofc. Kaplan', role: 'Block B day officer', night: false },
   { name: 'Ofc. Ruiz', role: 'Gate, intake and hall', night: false },
-  { name: 'Ofc. Vance', role: 'Yard south and the B walk', night: false },
+  { name: 'Ofc. Vance', role: 'Yard south and the walks', night: false },
   { name: 'Ofc. Sutter', role: 'Block B, nights and days', night: true },
+  { name: 'Ofc. Haskell', role: 'Block C, nights and days', night: true },
+  { name: 'Ofc. Merritt', role: 'Block D, nights and days', night: true },
+  { name: 'Ofc. Lynch', role: 'The spine and Block D, days', night: false },
 ];
 Object.assign(GUARD_PROFILES, {
   'Ofc. Kaplan': { disp: 'corruptible', wants: 'both', greed: 0.9, quirk: 'Runs Block B like a corner store. Everything has a price; most prices are reasonable.', rumour: 'Kaplan on B? Leave something on the desk at count and see what happens. Soups, smokes, cash — he\'s not picky.' },
   'Ofc. Ruiz': { disp: 'honest', wants: 'money', greed: 1, quirk: 'Gate and intake. Checks every name twice and every bag three times.', rumour: 'Ruiz at the gate? Forget it. She counted the ferry rope once.' },
   'Ofc. Vance': { disp: 'sadistic', wants: 'money', greed: 1.2, quirk: 'Walks the south fence with a baton he taps on everything. Likes a man who flinches.', rumour: 'Vance walks the back of the yard. Don\'t flinch when he taps the fence. He likes it when you flinch.' },
   'Ofc. Sutter': { disp: 'honest', wants: 'money', greed: 1, quirk: 'Block B\'s night man. Reads westerns at the desk and hears everything anyway.', rumour: 'Sutter\'s straight, but he\'s slow on nights. Reads those cowboy books.' },
+  'Ofc. Haskell': { disp: 'corruptible', wants: 'cigs', greed: 1.1, quirk: 'Lives on Block C more than he lives at home. Chain-smokes other people\'s cigarettes and calls it a tax.', rumour: 'Haskell on C smokes three packs a shift and buys none of them. Keep him in smokes and your door sticks open a minute after count.' },
+  'Ofc. Merritt': { disp: 'honest', wants: 'money', greed: 1, quirk: 'Block D. Ex-Navy. Counts heads twice, folds his newspaper into squares, never raises his voice and never misses a thing.', rumour: 'Merritt doesn\'t take, doesn\'t talk, doesn\'t sleep. D\'s the quietest block on the island and that\'s why.' },
+  'Ofc. Lynch': { disp: 'sadistic', wants: 'money', greed: 1.3, quirk: 'Walks the spine like he owns it. Makes men stand facing the wall till their legs shake, then asks what they\'re looking at.', rumour: 'Lynch works the spine. If he tells you to face the wall, face the fucking wall and don\'t turn round till he\'s gone. Cash shuts him up. Sometimes.' },
 });

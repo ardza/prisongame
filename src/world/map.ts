@@ -1,11 +1,23 @@
 // Greywater Penitentiary — world layout.
 export const TILE = 32;
 export const MAP_W = 96;
-export const MAP_H = 98; // was 80: the island grew south for Cell Block B (y 65..77) — every older tile keeps its coordinates
+export const MAP_H = 110; // was 80: the island grew south for the residential blocks B, C, D (y 66..92) — every older tile keeps its coordinates
 /** Outer perimeter wall (inclusive tile rect). Anything outside it counts as escaped. */
-export const PERIM = { x0: 8, y0: 7, x1: 87, y1: 82 };
-/** How far everything south of the old perimeter (roads, dock, ferry, shore rocks) moved down. */
-export const SOUTH_SHIFT = 16;
+export const PERIM = { x0: 8, y0: 7, x1: 87, y1: 94 };
+/** How far everything south of the original perimeter (y 66: roads, dock, ferry, shore rocks) moved down. */
+export const SOUTH_SHIFT = 28;
+
+export type BlockId = 'A' | 'B' | 'C' | 'D';
+/** A residential block south of the yard (B, C, D): geometry plus the furniture points other systems hang off. */
+export interface BlockInfo {
+  id: BlockId; room: string; x0: number; y0: number; x1: number; y1: number; cy: number;
+  /** gate tile(s) on the block's north wall; walkGates are the matching tiles in the yard's south fence */
+  gates: number[]; gateY: number; walkGates: number[];
+  /** true when the block's "outer" end (TV corner) is its west end */
+  tvWest: boolean;
+  tv: { x: number; y: number }; cards: { x: number; y: number }; talkNear: { x: number; y: number }; talkFar: { x: number; y: number };
+  post: { x: number; y: number };
+}
 
 export enum T {
   WATER, SAND, GRASS, DIRT, ASPHALT, CONCRETE, TILEFLOOR, WOOD, CARPET, LINO, CELLFLOOR,
@@ -60,7 +72,8 @@ export class WorldMap {
   decos: Deco[] = [];
   wallDecos: WallDeco[] = [];
   objGrid: (Obj | null)[] = new Array(MAP_W * MAP_H).fill(null);
-  cells: { id: number; x: number; y: number; w: number; h: number; door: Door; bed: { x: number; y: number }; block: 'A' | 'B'; top: boolean }[] = [];
+  cells: { id: number; x: number; y: number; w: number; h: number; door: Door; bed: { x: number; y: number }; block: BlockId; top: boolean }[] = [];
+  blocks: Partial<Record<BlockId, BlockInfo>> = {};
   spots: Record<string, { x: number; y: number }[]> = {};
   digSpot = { x: 0, y: 0 };
   private nid = 1;
@@ -144,6 +157,7 @@ export class WorldMap {
 
     // ── Cell Block A ──
     for (const c of this.cells) {
+      if (c.block !== 'A') continue;
       const top = c.y === 11;
       W('poster', c.x + 1, 10, 1, { seed: c.id * 13 });
       if (c.id % 2 === 0) W('calendar', c.x + 2, 10);
@@ -295,90 +309,136 @@ W('camera', 53, 42);
   }
 
 
-  /** Cell Block B (2025 expansion): a second two-tier block south of the yard, same build as Block A.
-   *  Walls x 34..75, y 65..77; 14 cells (ids 12..25), gate on the north wall at (57,65), reached from
-   *  the yard through the "Block B walk" (fence gate at (57,62)). Gate and walk lock with the cells. */
-  private buildBlockB() {
-    const BX = 34, BY = 65, GATE = 4;
-    this.room('cellblockB', 'Cell Block B', BX, BY, BX + 41, BY + 12, T.CONCRETE, { lightColor: '#ffe9b8' });
-    for (let row = 0; row < 2; row++) {
-      const top = row === 0;
-      const y0 = top ? BY + 1 : BY + 9, y1 = y0 + 2, barY = top ? BY + 4 : BY + 8;
-      for (let i = 0; i < 8; i++) {
-        const cx = BX + 1 + i * 5;
-        for (let y = y0; y <= y1; y++) this.set(cx + 4, y, T.WALL);
-        if (i === GATE) continue; // top: gate vestibule · bottom: block officer's station
-        for (let x = cx; x < cx + 4; x++) this.set(x, barY, T.BARS);
-        this.fill(cx, y0, 4, 3, T.CELLFLOOR);
-        const id = this.cells.length + 1;
-        const d = this.door(cx + 1, barY, 'cell', true, { barred: true, label: `Cell ${id}` });
-        this.set(cx + 1, barY, T.CELLFLOOR);
-        const bedY = top ? y0 : y1;
-        this.obj('bunk', cx, top ? y0 : y1 - 1, 1, 2, true, { tag: `cell${id}` });
-        this.obj('toilet', cx + 3, top ? y0 : y1, 1, 1, true, { tag: `cell${id}` });
-        this.obj('desk', cx + 3, top ? y0 + 2 : y1 - 2, 1, 1, true, { tag: `cell${id}`, label: 'Cell desk' });
-        this.spot(`cell${id}`, cx + 1, y0 + 1);
-        this.cells.push({ id, x: cx, y: y0, w: 4, h: 3, door: d, bed: { x: cx + 1, y: bedY }, block: 'B', top });
-        this.rooms.push({ id: `cell${id}`, name: `Cell ${id}`, x: cx, y: y0, w: 4, h: 3, floor: T.CELLFLOOR, indoor: true, lightColor: '#ffd58a' });
-        this.light(cx + 2, y0 + 1.5, 3, '#ffd58a', 0.8, { room: `cell${id}`, kind: 'ceiling' });
-      }
+  /** The residential blocks south of the yard, laid out as a "telephone pole" around a central walk:
+   *  B (west) and C (east) are mirror images either side of the spine (x 47..48), D closes its south end.
+   *  Every block is the same 36×13 building: 7 bays, the middle bay holds the gate vestibule (north) and the
+   *  block officer's station (south), so each block has 12 two-man cells on two tiers.
+   *    B: walls x 11..46, y 66..78 · cells 12..23 · gate (29,66) · walk gate (29,62)
+   *    C: walls x 49..84, y 66..78 · cells 24..35 · gate (66,66) · walk gate (66,62)
+   *    D: walls x 30..65, y 80..92 · cells 36..47 · double gate (47..48,80) · spine gate (47..48,62)
+   *  The mirror axis is x 47.5, the centre line of the main building (x 12..83). Gates and walks lock with the cells. */
+  private buildSouthBlocks() {
+    this.buildCellBlock('B', 11, 66, [2], true);
+    this.buildCellBlock('C', 49, 66, [1], false);
+    this.buildCellBlock('D', 30, 80, [1, 2], false);
+    // B and C: a short fenced walk from the yard's south fence (y 62) to the block gate
+    for (const id of ['B', 'C'] as const) {
+      const gx = this.blocks[id]!.gates[0];
+      this.fill(gx - 1, 63, 3, 3, T.CONCRETE);
+      for (let y = 63; y <= 65; y++) { this.set(gx - 2, y, T.FENCE); this.set(gx + 2, y, T.FENCE); }
+      this.outdoorZone(`walk${id}`, `Block ${id} Walk`, gx - 1, 63, 3, 3);
+      this.door(gx, 62, 'cell', true, { label: `Block ${id} walk`, tag: `walkgate${id}` });
     }
-    const cy = BY + 6; // corridor centre row (70..72)
-    for (let x = BX + 3; x < BX + 41; x += 6) this.light(x, cy + 0.5, 5, '#ffe9b8', 0.95, { room: 'cellblockB', kind: 'ceiling' });
-    this.light(57, BY + 2, 4, '#ffe9b8', 0.9, { room: 'cellblockB', kind: 'ceiling' });
-    this.light(57, BY + 10, 4, '#ffe9b8', 0.9, { room: 'cellblockB', kind: 'ceiling' });
-    this.obj('tv', BX + 40, cy - 1, 1, 1, true, { label: 'Block TV' });
-    this.obj('desk', 55, BY + 10, 2, 1, true, { label: 'Block B officer\'s desk', tag: 'deskB' });
-    this.obj('cabinet', 58, BY + 9, 1, 2, true, { label: 'Count board' });
-    for (let x = BX + 2; x < BX + 40; x += 3) this.spot('blockFloorB', x, cy);
-    this.spot('postB', 56, BY + 9);
-    this.door(57, BY, 'cell', true, { label: 'Block B gate', barred: true, tag: 'blockgateB' });
-    // the walk: a fenced lane from the yard's south fence to the block gate
-    this.fill(56, 63, 3, 2, T.CONCRETE);
-    for (const y of [63, 64]) { this.set(55, y, T.FENCE); this.set(59, y, T.FENCE); }
-    this.outdoorZone('bwalk', 'Block B Walk', 56, 63, 3, 2);
-    this.door(57, 62, 'cell', true, { label: 'Block B walk', tag: 'bwalkgate' });
-    // floodlights around the new block
-    for (const [x, y] of [[31, 70], [79, 70], [45, 79], [68, 79], [20, 74]]) {
+    // the spine: between B and C (whose walls are its sides) down to D's double gate
+    this.fill(47, 63, 2, 17, T.CONCRETE);
+    for (const y of [63, 64, 65, 79]) { this.set(46, y, T.FENCE); this.set(49, y, T.FENCE); }
+    this.outdoorZone('walkD', 'The Spine', 47, 63, 2, 17);
+    for (const x of [47, 48]) this.door(x, 62, 'cell', true, { label: 'The spine', tag: 'walkgateD' });
+    // floodlights: the flanks of D, the spine, and the outside corners of B and C
+    for (const [x, y] of [[20, 80], [75, 80], [20, 89], [75, 89], [10, 72], [85, 72], [50, 79], [45, 79]]) {
       this.obj('lamppost', x, y, 1, 1, true);
       this.light(x + 0.5, y + 0.5, 7, '#ffefc4', 1, { kind: 'flood' });
     }
   }
 
-  private decorateBlockB() {
+  /** One two-tier residential block. BX,BY = NW wall corner; gateOff = gate tile(s) inside the middle bay (0..3);
+   *  tvWest puts the TV corner at the west end (the end away from the spine for B). */
+  private buildCellBlock(id: BlockId, BX: number, BY: number, gateOff: number[], tvWest: boolean) {
+    const room = `cellblock${id}`, MID = 3;
+    this.room(room, `Cell Block ${id}`, BX, BY, BX + 35, BY + 12, T.CONCRETE, { lightColor: '#ffe9b8' });
+    const midX = BX + 1 + MID * 5;
+    for (let row = 0; row < 2; row++) {
+      const top = row === 0;
+      const y0 = top ? BY + 1 : BY + 9, y1 = y0 + 2, barY = top ? BY + 4 : BY + 8;
+      for (let i = 0; i < 7; i++) {
+        const cx = BX + 1 + i * 5;
+        if (i < 6) for (let y = y0; y <= y1; y++) this.set(cx + 4, y, T.WALL);
+        if (i === MID) continue; // top: gate vestibule · bottom: block officer's station
+        for (let x = cx; x < cx + 4; x++) this.set(x, barY, T.BARS);
+        this.fill(cx, y0, 4, 3, T.CELLFLOOR);
+        const cid = this.cells.length + 1;
+        const d = this.door(cx + 1, barY, 'cell', true, { barred: true, label: `Cell ${cid}` });
+        this.set(cx + 1, barY, T.CELLFLOOR);
+        const bedY = top ? y0 : y1;
+        this.obj('bunk', cx, top ? y0 : y1 - 1, 1, 2, true, { tag: `cell${cid}` });
+        this.obj('toilet', cx + 3, top ? y0 : y1, 1, 1, true, { tag: `cell${cid}` });
+        this.obj('desk', cx + 3, top ? y0 + 2 : y1 - 2, 1, 1, true, { tag: `cell${cid}`, label: 'Cell desk' });
+        this.spot(`cell${cid}`, cx + 1, y0 + 1);
+        this.cells.push({ id: cid, x: cx, y: y0, w: 4, h: 3, door: d, bed: { x: cx + 1, y: bedY }, block: id, top });
+        this.rooms.push({ id: `cell${cid}`, name: `Cell ${cid}`, x: cx, y: y0, w: 4, h: 3, floor: T.CELLFLOOR, indoor: true, lightColor: '#ffd58a' });
+        this.light(cx + 2, y0 + 1.5, 3, '#ffd58a', 0.8, { room: `cell${cid}`, kind: 'ceiling' });
+      }
+    }
+    const cy = BY + 6; // corridor rows BY+5..BY+7
+    for (let x = BX + 3; x < BX + 35; x += 6) this.light(x, cy + 0.5, 5, '#ffe9b8', 0.95, { room, kind: 'ceiling' });
+    this.light(midX + 2, BY + 2, 4, '#ffe9b8', 0.9, { room, kind: 'ceiling' });
+    this.light(midX + 2, BY + 10, 4, '#ffe9b8', 0.9, { room, kind: 'ceiling' });
+    // TV at the outer end, the card corner at the other; the officer's desk faces the corridor from the middle bay
+    const tvX = tvWest ? BX + 1 : BX + 34, cardsX = tvWest ? BX + 30 : BX + 5;
+    this.obj('tv', tvX, cy - 1, 1, 1, true, { label: 'Block TV' });
+    const deskX = tvWest ? midX + 2 : midX, cabX = tvWest ? midX : midX + 3;
+    this.obj('desk', deskX, BY + 10, 2, 1, true, { label: `Block ${id} officer's desk`, tag: `desk${id}` });
+    this.obj('cabinet', cabX, BY + 9, 1, 2, true, { label: 'Count board' });
+    for (let x = BX + 2; x < BX + 34; x += 3) this.spot(`blockFloor${id}`, x, cy);
+    const post = { x: deskX + (tvWest ? 0 : 1), y: BY + 9 };
+    this.spot(`post${id}`, post.x, post.y);
+    const gates = gateOff.map((o) => midX + o);
+    for (const gx of gates) this.door(gx, BY, 'cell', true, { label: `Block ${id} gate`, barred: true, tag: `blockgate${id}` });
+    const near = tvWest ? BX + 24 : BX + 11, far = tvWest ? BX + 8 : BX + 27;
+    this.blocks[id] = {
+      id, room, x0: BX, y0: BY, x1: BX + 35, y1: BY + 12, cy, gates, gateY: BY, walkGates: id === 'D' ? [47, 48] : gates, tvWest,
+      tv: { x: tvX, y: cy - 1 }, cards: { x: cardsX, y: cy }, talkNear: { x: near, y: cy }, talkFar: { x: far, y: cy }, post,
+    };
+  }
+
+  private decorateSouthBlocks() {
     const D = (k: string, x: number, y: number, w = 1, h = 1, e: Partial<Deco> = {}) => this.deco(k, x, y, w, h, e);
     const W = (k: string, x: number, y: number, w = 1, e: Partial<WallDeco> = {}) => this.wdeco(k, x, y, w, e);
     const PAINT = '#d9b44a', WHITE = '#e6e1d3';
-    for (const c of this.cells) {
-      if (c.block !== 'B') continue;
-      if (c.top) { W('poster', c.x + 1, 65, 1, { seed: c.id * 13 }); if (c.id % 2) W('calendar', c.x + 2, 65); else W('shelfsmall', c.x + 2, 65, 1, { seed: c.id }); }
-      if (c.top) D('footlocker', c.x + 2, c.y, 1, 1, { seed: c.id }); else D('footlocker', c.x + 2, c.y + 2, 1, 1, { seed: c.id });
-      D('stain', c.x + 1.4 + (c.id % 3) * 0.4, c.y + 1.6, 0.8, 0.6, { seed: c.id * 7 });
+    const TAGS: Record<string, [string, string]> = { B: ['♠', '#1d1f24'], C: ['DB9', '#e8812c'], D: ['||||', '#3e5b3a'] };
+    for (const b of Object.values(this.blocks)) {
+      if (!b) continue;
+      const BX = b.x0, BY = b.y0, midX = BX + 16, gx = (b.gates[0] + b.gates[b.gates.length - 1]) / 2 + 0.5;
+      for (const c of this.cells) {
+        if (c.block !== b.id) continue;
+        if (c.top) { W('poster', c.x + 1, BY, 1, { seed: c.id * 13 }); if (c.id % 2) W('calendar', c.x + 2, BY); else W('shelfsmall', c.x + 2, BY, 1, { seed: c.id }); }
+        else if (c.id % 3 === 0) W('poster', c.x + 1, b.y1, 1, { seed: c.id * 29 });
+        if (c.top) D('footlocker', c.x + 2, c.y, 1, 1, { seed: c.id }); else D('footlocker', c.x + 2, c.y + 2, 1, 1, { seed: c.id });
+        D('stain', c.x + 1.4 + (c.id % 3) * 0.4, c.y + 1.6, 0.8, 0.6, { seed: c.id * 7 });
+      }
+      for (let i = 0; i < 6; i++) { const x = BX + 5 + i * 5; D('pillar', x, BY + 4); D('pillar', x, BY + 8); }
+      D('line', 0, 0, 0, 0, { pts: [BX + 1.1, BY + 5.12, BX + 34.9, BY + 5.12], color: PAINT, size: 2.2 });
+      D('line', 0, 0, 0, 0, { pts: [BX + 1.1, BY + 7.88, BX + 34.9, BY + 7.88], color: PAINT, size: 2.2 });
+      D('text', gx, BY + 2.6, 0, 0, { text: `BLOCK ${b.id}`, color: WHITE, size: 11 });
+      D('hatch', gx - 1.5, BY + 1, 3, 0.75, { color: PAINT });
+      W('sign', midX, BY, 1, { text: b.id, color: '#2e4652' }); W('sign', midX + 3, BY, 1, { text: b.id, color: '#2e4652' });
+      D('rect', midX + 0.1, BY + 9.1, 3.8, 2.8, { color: 'rgba(40,50,70,0.10)' });
+      // wear and clutter, offset per block so the three don't read as copies
+      const s = b.id.charCodeAt(0);
+      D('crack', BX + 8.5 + (s % 3) * 4, BY + 6.2, 2, 1, { seed: s }); D('stain', BX + 28 - (s % 4) * 2, BY + 6.3, 1.4, 0.8, { seed: s + 5 });
+      D('puddle', BX + 14.6 + (s % 2) * 6, BY + 6.4, 1.2, 0.6, { seed: s + 2 });
+      D('floordrain', BX + 25.5, BY + 6.5); D('cardcrate', b.cards.x + (b.tvWest ? 2 : -2), b.cy); D('trash', b.tvWest ? BX + 33 : BX + 2, BY + 7);
+      W('board', midX + 1, b.y1, 2, { text: `BLOCK ${b.id} ROSTER` }); W('clock', b.tvWest ? midX : midX + 3, b.y1);
+      W('camera', b.tvWest ? BX + 33 : BX + 2, b.y1);
+      W('vent', BX + 10, b.y1); W('pipes', BX + 25, b.y1);
+      D('text', midX + 2, BY + 11.2, 0, 0, { text: 'COUNT 06:00 · 21:30', color: WHITE, size: 6 });
+      const [tg, tc] = TAGS[b.id]; W('tag', b.tvWest ? BX + 5 : BX + 30, b.y1, 1, { text: tg, color: tc });
+      // the walk: the block letter painted where it leaves the yard
+      for (const wx of b.walkGates) D('hatch', wx - 0.5, 62.3, 2, 0.5, { color: PAINT });
+      const wc = (b.walkGates[0] + b.walkGates[b.walkGates.length - 1]) / 2 + 0.5;
+      D('text', wc, 64.4, 0, 0, { text: b.id, color: PAINT, size: 12 });
+      // gravel dead-zone behind each block
+      D('gravel', BX, b.y1 + 1, 36, 1);
     }
-    for (let i = 0; i < 8; i++) { const x = 39 + i * 5; if (x < 75) { D('pillar', x, 69); D('pillar', x, 73); } }
-    D('pillar', 54, 69); D('pillar', 59, 69); D('pillar', 54, 73); D('pillar', 59, 73);
-    D('line', 0, 0, 0, 0, { pts: [35.1, 70.12, 74.9, 70.12], color: PAINT, size: 2.2 });
-    D('line', 0, 0, 0, 0, { pts: [35.1, 72.88, 74.9, 72.88], color: PAINT, size: 2.2 });
-    D('text', 57, 67.6, 0, 0, { text: 'BLOCK B', color: WHITE, size: 11 });
-    D('hatch', 55.5, 66, 3, 0.75, { color: PAINT });
-    D('rect', 55.1, 74.1, 3.8, 2.8, { color: 'rgba(40,50,70,0.10)' });
-    D('crack', 42.5, 71.2, 2, 1, { seed: 14 }); D('stain', 64, 71.3, 1.4, 0.8, { seed: 19 }); D('puddle', 48.6, 71.4, 1.2, 0.6, { seed: 13 });
-    D('floordrain', 61.5, 71.5); D('cardcrate', 37, 71); D('trash', 72, 72);
-    W('board', 56, 77, 2, { text: 'BLOCK B ROSTER' }); W('clock', 58, 77); W('camera', 55, 65); W('vent', 66, 77); W('pipes', 46, 77);
-    D('text', 57, 76.2, 0, 0, { text: 'COUNT 06:00 · 21:30', color: WHITE, size: 6 });
-    W('tag', 69, 77, 1, { text: 'DB', color: '#e8812c' }); W('tag', 39, 77, 1, { text: '||||', color: '#3e5b3a' });
-    // the walk
-    D('text', 57.5, 63.9, 0, 0, { text: 'B', color: PAINT, size: 12 });
-    D('hatch', 56, 62.3, 3, 0.5, { color: PAINT });
-    // nml dressing behind the block
-    D('gravel', 34, 78, 42, 1);
+    D('line', 0, 0, 0, 0, { pts: [47.5, 66, 47.5, 79], color: PAINT, size: 1.4, dash: true }); // the spine's centre line
+    D('gravel', 9, 79, 21, 1); D('gravel', 66, 79, 21, 1);
   }
 
   build() {
     this.fill(0, 0, MAP_W, MAP_H, T.WATER);
     // --- island ---
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-      const nx = (x - 48) / 49, ny = (y - 38) / (y > 38 ? 40 + SOUTH_SHIFT : 40); // the south half stretched for Block B
+      const nx = (x - 48) / 49, ny = (y - 38) / (y > 38 ? 40 + SOUTH_SHIFT : 40); // the south half stretched for the south blocks
       const wob = Math.sin(x * 0.37) * 0.03 + Math.cos(y * 0.41) * 0.03 + Math.sin((x + y) * 0.17) * 0.025;
       const d = Math.pow(Math.abs(nx), 4) + Math.pow(Math.abs(ny), 4);
       if (d < 0.86 + wob) this.set(x, y, T.GRASS);
@@ -388,7 +448,7 @@ W('camera', 53, 42);
     const rocks = [[3, 20], [4, 21], [91, 15], [92, 16], [90, 60], [5, 62], [6, 63], [30, 73 + SOUTH_SHIFT], [60, 74 + SOUTH_SHIFT], [88, 70 + SOUTH_SHIFT]];
     for (const [x, y] of rocks) this.set(x, y, T.ROCK);
 
-    // --- perimeter wall (8..87, 7..82; the south wall moved from y 66 to 82 for Block B) ---
+    // --- perimeter wall (8..87, 7..94; the south wall moved from y 66 to 94 for Blocks B, C and D) ---
     this.rect(PERIM.x0, PERIM.y0, PERIM.x1 - PERIM.x0 + 1, PERIM.y1 - PERIM.y0 + 1, T.PERIMETER);
     this.fill(PERIM.x0 + 1, PERIM.y0 + 1, PERIM.x1 - PERIM.x0 - 1, PERIM.y1 - PERIM.y0 - 1, T.GRASS);
     this.outdoorZone('nml', 'No Man\'s Land', PERIM.x0 + 1, PERIM.y0 + 1, PERIM.x1 - PERIM.x0 - 1, PERIM.y1 - PERIM.y0 - 1, true);
@@ -603,7 +663,7 @@ W('camera', 53, 42);
     for (const p of [[45, 49], [47, 53], [66, 50], [70, 52], [30, 52], [50, 57]]) this.spot('yard', p[0], p[1]);
     this.door(40, 62, 'staff', true, { label: 'Yard gate', tag: 'yardgate' });
 
-    this.buildBlockB();
+    this.buildSouthBlocks();
 
     // loading bay (west, inside perimeter)
     this.fill(9, 43, 13, 12, T.ASPHALT);
@@ -619,7 +679,7 @@ W('camera', 53, 42);
     // guard towers
     for (const [x, y] of [[9, 8], [85, 8], [9, 64], [85, 64]]) this.obj('tower', x, y, 2, 2, true, { label: 'Guard tower' });
     // the two old south-corner towers now stand mid-wall; two new ones hold the new south corners
-    for (const [x, y] of [[9, 80], [85, 80]]) this.obj('tower', x, y, 2, 2, true, { label: 'Guard tower' });
+    for (const [x, y] of [[9, 92], [85, 92]]) this.obj('tower', x, y, 2, 2, true, { label: 'Guard tower' });
     // floodlights on poles
     for (const [x, y] of [[30, 44], [50, 44], [70, 44], [30, 61], [50, 61], [70, 61], [15, 44], [85, 30], [10, 30], [48, 9], [20, 9], [76, 9], [86, 50]]) {
       this.obj('lamppost', x, y, 1, 1, true);
@@ -644,7 +704,7 @@ W('camera', 53, 42);
       }
     }
     this.decorate();
-    this.decorateBlockB();
+    this.decorateSouthBlocks();
     // doors belong to the room below/right of them for lighting purposes
     for (const d of this.doors) {
       const k = d.y * MAP_W + d.x;

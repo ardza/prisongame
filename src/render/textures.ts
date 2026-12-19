@@ -157,7 +157,8 @@ export type FaceStyle = 'cellblock' | 'cell' | 'hall' | 'canteen' | 'kitchen' | 
 export function faceStyleFor(roomId: string | null, indoor: boolean, perimeter: boolean, outside: boolean): FaceStyle {
   if (perimeter) return outside ? 'perimeterOut' : 'perimeter';
   if (!roomId || !indoor) return 'brick';
-  if (roomId.startsWith('cell') && roomId !== 'cellblock') return 'cell';
+  if (roomId.startsWith('cellblock')) return 'cellblock';
+  if (roomId.startsWith('cell')) return 'cell';
   const m: Record<string, FaceStyle> = {
     cellblock: 'cellblock', hall: 'hall', canteen: 'canteen', kitchen: 'kitchen', guardroom: 'guard', warden: 'warden', laundry: 'laundry',
     workshop: 'workshop', library: 'library', infirmary: 'infirmary', showers: 'showers', solitary: 'solitary', visitation: 'visit', storage: 'plain', yardway: 'hall', shed: 'plain',

@@ -514,7 +514,7 @@ export class Renderer {
       let clip: number[] | undefined;
       if (l.room) {
         const r = m.rooms.find((rr) => rr.id === l.room)!;
-        if (!g.roomLightsOn(r)) { if ((r.id === 'cellblock' || r.id === 'cellblockB') && night) I *= 0.35; else continue; }
+        if (!g.roomLightsOn(r)) { if (r.id.startsWith('cellblock') && night) I *= 0.35; else continue; }
         clip = [r.x * TILE - 2, r.y * TILE - 24, r.w * TILE + 4, r.h * TILE + 26];
         if (r.id.startsWith('cell')) clip = [r.x * TILE, r.y * TILE - 22, r.w * TILE, r.h * TILE + 40];
       } else if (l.kind === 'flood') { I *= clamp(1.2 - day * 1.4, 0, 1); if (I <= 0.02) continue; }

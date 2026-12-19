@@ -974,10 +974,10 @@ export class Game {
       const fg = this.uw.goal(p); if (fg) return fg;
       if (pr === 'lockdown' || pr === 'rollcall') return cellSpot();
       if (pr === 'meal') return t % 60 < 15 ? pickSpot('servingLine') : pickSpot('canteenSeat');
-      if (pr === 'work') { if (p.job) return pickSpot(`job_${p.job}`) || pickSpot('library'); return pickSpot(p.id % 3 ? 'blockFloor' : 'library'); }
+      if (pr === 'work') { if (p.job) return pickSpot(`job_${p.job}`) || pickSpot('library'); return pickSpot(p.id % 3 ? this.pop.floor(p) : 'library'); }
       if (pr === 'yard') { const named = NAMED.find((n) => n.key === p.key); if (named?.haunt === 'weights') return pickSpot('weights'); if (p.key === 'moss') return pickSpot('library'); if (p.key === 'wrench') return pickSpot('job_workshop'); return pickSpot(p.id % 3 === 0 ? 'track' : p.id % 3 === 1 ? 'weights' : 'yard'); }
       if (pr === 'shower') return p.id % 2 ? pickSpot('shower') : cellSpot();
-      if (pr === 'free') { if (p.key === 'moss') return pickSpot('library'); if (p.key === 'wrench') return pickSpot('job_workshop'); return p.id % 2 ? pickSpot('blockFloor') : cellSpot(); }
+      if (pr === 'free') { if (p.key === 'moss') return pickSpot('library'); if (p.key === 'wrench') return pickSpot('job_workshop'); return p.id % 2 ? pickSpot(this.pop.floor(p)) : cellSpot(); }
     }
     return null;
   }
