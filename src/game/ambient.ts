@@ -16,6 +16,7 @@ import { TILE, Deco } from '../world/map';
 import { FACTIONS, FID } from '../data/factions';
 import { dist, clamp, angleDiff } from '../core/util';
 import { bleacherSeats } from '../render/props';
+import { CREW_TALK } from '../data/crewdata';
 
 const UP = -Math.PI / 2, DOWN = Math.PI / 2, LEFT = Math.PI, RIGHT = 0;
 type Pt = { x: number; y: number };
@@ -68,6 +69,7 @@ const TALK: Record<string, string[][]> = {
   table: [['Viktor wants the books by Friday.', 'Clerk has the books.', 'Clerk is the books.'], ['Dock boys are loud today.', 'Children are always loud.'], ['Polite. Always polite.'], ['Nobody owes Viktor long.']],
   pier: [['Landlord\'s lifting again.', 'Let him. Old men need hobbies.'], ['Gaff says we own the court.', 'Gaff says a lot.'], ['Dock Boys, baby.'], ['Tide\'s ours.']],
   count: [['What day you on?', 'Two thousand and twelve.', 'Keep counting.'], ['Brother Sol says patience.', 'Sol\'s got thirty years of it.'], ['One day. Then the next one.']],
+  crew: CREW_TALK,
   guard: [['Coffee machine\'s down again.', 'Warden\'s got a machine. Works fine.'], ['You on doubles?', 'Always on doubles.'], ['Rourke wants the count early.', 'Rourke wants everything early.'], ['That new fish is trouble.', 'They\'re all trouble. Some hide it.'], ['Ferry\'s late.', 'Fog.'], ['Quiet today.', 'Don\'t jinx it.'], ['Four more hours.', 'Four more years.']],
 };
 const NIGHT_BARS = ['Lights out.', 'Bunks. Now.', 'Sleep, gentlemen.', 'Feet off the bars.', 'I hear that radio, it\'s mine.', 'Count\'s at six. Be in it.'];
@@ -223,6 +225,8 @@ export class Ambient {
       this.V('gardenChat', this.ring(T(25, 53).x + 12, T(25, 53).y + 16, 3, 20, { ctx: 'garden', grp: 'garden' }, 0.3).map((s, i) => ({ ...s, pose: i === 0 ? 'crossed' : undefined })));
       this.V('jog', [0, 1, 2].map((i) => this.S(JOG[i][0], JOG[i][1], { si: i } as Partial<Slot>)));
       this.V('loose', this.ring(T(52, 47).x, T(52, 47).y + 20, 4, 22, { ctx: 'yard', grp: 'loose' }));
+      const ct = g.uw.crew.turfCenter(); // your crew's spot, once you've claimed one
+      if (ct) this.V('crewTurf', this.ring(ct.x, ct.y, 6, 24, { ctx: 'crew', grp: 'crew' }, 0.3).map((s, i) => ({ ...s, pose: i === 1 ? 'smoke' : i % 2 ? 'crossed' : undefined })));
     } else if (pr === 'free' || pr === 'work' || pr === 'shower' || pr === 'rollcall') {
       this.V('tv', [this.S(40, 15, { pose: 'crossed' }), this.S(40, 16), this.S(39, 17, { pose: 'crossed' })].map((s) => ({ ...s, look: { x: 42 * TILE + 16, y: 15 * TILE + 8 }, ctx: 'tv', grp: 'tv' })));
       this.V('cards', this.ring(21 * TILE + 16, 16 * TILE + 18, 4, 21, { pose: 'cards', ctx: 'cards', grp: 'cards' }, 0));
@@ -269,6 +273,7 @@ export class Ambient {
       if (k === 'brick') return ['weights', 'weightsChat'];
       if (k === 'gaff') return ['hoops', 'courtside'];
       if (k === 'sol') return ['garden', 'gardenChat'];
+      if (g.uw.crew.isMember(p) && this.venues.has('crewTurf')) return ['crewTurf', 'crewTurf', 'loose'];
       if (f === 'table') return rot(['weights', 'weightsChat', 'dice']).concat(['weights', 'weightsChat', 'benchChat', 'loose']);
       if (f === 'pier') return rot(['hoops', 'hoops', 'bleacherS', 'hoops', 'dice']).concat(['hoops', 'bleacherS', 'courtside', 'loose']);
       if (f === 'count') return rot(['garden', 'benchChat', 'garden', 'gardenChat']).concat(['benchChat', 'loose']);
@@ -326,7 +331,7 @@ export class Ambient {
   private busy(p: Person) {
     const g = this.g, uw = g.uw;
     if (!uw) return true;
-    return p.hidden || p.hostile || p.ko > 0 || p.sleeping || uw.solitary.has(p.id) || uw.approach?.pid === p.id || uw.drop?.runner === p
+    return p.hidden || p.hostile || p.ko > 0 || p.sleeping || uw.solitary.has(p.id) || uw.approach?.pid === p.id || uw.drop?.runner === p || uw.held(p)
       || !!(uw.brawl && !uw.brawl.over && uw.brawl.foe.has(p.id)) || g.scene.owns(p) || p.talkCd > 0;
   }
   private speed(p: Person, fast: boolean) {

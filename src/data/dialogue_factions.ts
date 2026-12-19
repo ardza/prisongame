@@ -39,12 +39,17 @@ function jobNodes(f: FID, voice: { give: string; wait: string; paid: string; non
     },
   };
 }
+// solo, in a crew, or running your own: one at a time (see src/game/crew.ts)
+const free = (g: Game) => !U(g).s.joined && !U(g).s.init && !U(g).crew.founded;
+const ini = (g: Game, f: FID) => (U(g).s.init?.fid === f ? U(g).s.init! : null);
 const joinOpts = (f: FID, ask: string): DOpt[] => [
-  { text: ask, if: (g) => !U(g).s.joined && !U(g).s.init && (U(g).s.initFail[f] || 0) <= g.day && st(g, f) >= FACTIONS[f].joinNeed && !(f === 'count' && U(g).s.snitch > 0), next: 'join' },
-  { text: ask, if: (g) => !U(g).s.joined && !U(g).s.init && (st(g, f) < FACTIONS[f].joinNeed || (U(g).s.initFail[f] || 0) > g.day || (f === 'count' && U(g).s.snitch > 0)), next: 'notyet' },
-  { text: 'How\'s my initiation looking?', if: (g) => U(g).s.init?.fid === f && !U(g).s.init!.ready, next: 'init_wait' },
-  { text: (g) => f === 'table' ? 'Here\'s your parcel. Two nights. Still taped.' : 'It\'s done. Everyone saw.', if: (g) => U(g).s.init?.fid === f && !!U(g).s.init!.ready && f !== 'count', next: 'init_done' },
-  { text: 'Three clean days, Sol. Like you asked.', if: (g) => U(g).s.init?.fid === f && !!U(g).s.init!.ready && f === 'count', next: 'init_done' },
+  { text: ask, if: (g) => free(g) && (U(g).s.initFail[f] || 0) <= g.day && st(g, f) >= FACTIONS[f].joinNeed && !(f === 'count' && U(g).s.snitch > 0), next: 'join' },
+  { text: ask, if: (g) => free(g) && (st(g, f) < FACTIONS[f].joinNeed || (U(g).s.initFail[f] || 0) > g.day || (f === 'count' && U(g).s.snitch > 0)), next: 'notyet' },
+  { text: 'How\'s my initiation looking?', if: (g) => !!ini(g, f) && !ini(g, f)!.ready && !['report', 'test'].includes(ini(g, f)!.stage || ''), next: 'init_wait' },
+  { text: (g) => (U(g).ini.s?.paidFor ? 'He paid. I paid it for him, actually.' : 'He can\'t pay. Says next week.'), if: (g) => ini(g, f)?.stage === 'report', next: 'hit_brief' },
+  { text: 'Three clean days, Sol. Like you asked.', if: (g) => f === 'count' && ini(g, f)?.stage === 'test', next: 'init_test' },
+  { text: (g) => (f === 'table' && ini(g, f)!.alt ? 'Here\'s your parcel. Two nights. Still taped.' : 'It\'s done.'), if: (g) => !!ini(g, f)?.ready && !(f === 'count' && ini(g, f)!.brag), next: 'init_done' },
+  { text: 'It\'s done.', if: (g) => f === 'count' && !!ini(g, f)?.ready && !!ini(g, f)!.brag, next: 'init_brag' },
   { text: 'I want out.', if: (g) => U(g).s.joined === f, next: 'leave' },
 ];
 
@@ -85,14 +90,16 @@ export const FX_DIALOGUE: Record<string, DTree> = {
           bye(),
         ],
       },
-      notyet: { text: (g) => U(g).s.snitch > 0 ? 'I don\'t do business with people who talk to screws.' : (U(g).s.initFail.pier || 0) > g.day ? 'You had a shot. Come back when people stop telling the story.' : 'In? You haven\'t done anything. Run a job for me. Pay the tax. Let people see your face on the court. Then ask.', options: [bye()] },
+      notyet: { text: (g) => U(g).s.snitch > 0 ? 'I don\'t do business with people who talk to screws.' : (g.flags.yard_joke || 0) >= g.day ? 'Look who it is. The track star. Nah, man. Come back when people stop doing the little running thing with their arms when you walk past.' : (U(g).s.initFail.pier || 0) > g.day ? 'You had a shot. Come back when people stop telling the story.' : 'In? You haven\'t done anything. Run a job for me. Pay the tax. Let people see your face on the court. Then ask.', options: [bye()] },
       join: {
-        text: 'Okay. Here\'s how it works. The landlord\'s men sit on the weights like they own iron. Pick one. Put him on the ground, in the yard, in daylight, where people can see who did it. Then come back here and we\'ll talk about what colour you look good in.',
+        text: 'Okay. Here\'s how it works. You don\'t apply. You survive. Three of my boys put hands on you behind the south bleachers for thirteen seconds, and I count. You can swing back — most do, it\'s a good look. What you can\'t do is run. A man who runs from his own brothers runs from everybody. After that you\'re Ninth Street till they bury you, and they will bury you in orange.',
         mood: 'neutral',
-        options: [{ text: 'Done. Consider it done.', do: (g) => U(g).startInit('pier'), next: null }, { text: 'That\'s a war, not a job.', next: 'war' }],
+        options: [{ text: 'Set the time.', do: (g) => U(g).startInit('pier'), next: 'join_set' }, { text: 'Thirteen seconds of what, exactly?', next: 'join_what' }, { text: 'That\'s not a crew, that\'s an assault.', next: 'war' }],
       },
-      war: { text: 'Everything in here\'s a war. Most people just lose theirs slowly. Door\'s open when you grow a spine.', options: [bye()] },
-      init_wait: { text: 'Nobody\'s told me a story about you yet. Weights. Daylight. Witnesses.', options: [bye()] },
+      join_what: { text: 'Of the best day of your life, fish. Fists and feet. Nobody goes for the eyes, nobody uses metal, nobody kicks you in the head once you\'re down. Those are the rules. We\'re not animals. We\'re just poor.', options: [{ text: 'Set the time.', do: (g) => U(g).startInit('pier'), next: 'join_set' }, bye('Let me think about it.')] },
+      join_set: { text: (g) => `${U(g).s.init?.aday === g.day ? 'Today. Three o\'clock.' : 'Tomorrow. Three o\'clock.'} Behind the south bleachers, where the tower can\'t see and the screws don\'t bother. Eat something first. Not too much — Nico threw up on the last guy.`, options: [bye('Three o\'clock.')] },
+      war: { text: 'Everything in here\'s an assault. Most people just take theirs slowly, a little every day, and say thank you. Door\'s open when you grow a spine.', options: [bye()] },
+      init_wait: { text: (g) => (U(g).s.init?.aday === g.day ? 'Three o\'clock. South bleachers. Stop looking at me like that, it\'s a hug with extra steps.' : 'Tomorrow, three, south bleachers. Don\'t spend the night thinking about it. Everybody does. Doesn\'t help.'), options: [bye()] },
       init_done: { text: '...Yeah. I heard. Half the yard heard. Brick\'s been looking at the ground all afternoon like he dropped something. Here — orange. Tie it on your arm. You\'re a Dock Boy now. Somebody touches you, they touch all of us.', mood: 'happy', do: (g) => U(g).join('pier'), options: [bye('Ninth Street.')] },
       leave: { text: 'Out. Nobody leaves the pier dry, you know that? ...Fine. Take it off. But the next time you\'re alone in the shower, don\'t expect anybody to hear you.', mood: 'angry', options: [{ text: 'Take the orange off.', do: (g) => { U(g).leave('pier', 'Gaff doesn\'t forgive that.'); U(g).adjust('pier', -40, 'you walked out on the Dock Boys'); U(g).s.hit = { fid: 'pier', why: 'left' }; }, next: null }, bye('Forget I said it.')] },
       ferry: {
@@ -139,11 +146,23 @@ export const FX_DIALOGUE: Record<string, DTree> = {
       },
       notyet: { text: (g) => U(g).s.snitch > 0 ? 'Not while your name is in that kind of mouth. Clear it, and come back.' : (U(g).s.initFail.count || 0) > g.day ? 'Not yet. Rest first.' : 'You don\'t ask to be counted, son. You get noticed being the kind of man who should be. Do some good here first. Help an old man with his errands. Keep your hands clean.', options: [bye()] },
       join: {
-        text: 'Here\'s all I ask. Three days. Both counts, every day. No write-ups. No fists. Not because the guards care — because you do. Three clean days and you come back here and I\'ll tie this on your wrist myself.',
+        text: 'Here\'s what I ask first. Three days. Both counts, every day. No write-ups. No fists. Not because the guards care — because you do. Then come and see me. There\'s one more thing after that, and it isn\'t a thing I can explain ahead of time.',
         options: [{ text: 'Three days. I can do that.', do: (g) => U(g).startInit('count'), next: null }, bye('I\'ll think about it.')],
       },
-      init_wait: { text: (g) => `${U(g).s.init?.clean || 0} clean days so far. The counting's the easy part, son. It's the not-hitting-anybody that gets people.`, options: [bye()] },
-      init_done: { text: 'Hold out your wrist. ...It\'s garden twine. It isn\'t much. Neither are we, one at a time. Welcome to the Old Heads, brother.', mood: 'happy', do: (g) => U(g).join('count'), options: [bye('Thank you, Sol.')] },
+      init_wait: { text: (g) => { const s = U(g).s.init; if (s?.stage === 'beat') return 'Brick\'s by the weights. Hands at your sides, son. That\'s the whole of it.'; if (s?.stage === 'give') return 'Have you found him? Don\'t tell me. Just — have you?'; return `${s?.clean || 0} clean days so far. The counting's the easy part, son. It's the not-hitting-anybody that gets people.`; }, options: [bye()] },
+      init_test: {
+        do: (g) => { if (U(g).s.init?.stage === 'test') U(g).ini.pickTest(); },
+        text: (g) => {
+          const s = U(g).s.init!;
+          if (s.stage === 'beat') return 'Three clean days. Good. Now the part that isn\'t arithmetic. Last night somebody lifted Brick\'s commissary bag — coffee, soup, his little cakes. Brick has decided it was one of mine. It wasn\'t. It wasn\'t you either. Go to Brick and tell him it was you. And when he does what Brick does, you keep your hands at your sides. ...I know what I\'m asking. That\'s why I\'m asking it.';
+          const m = U(g).ini.byKey(s.who);
+          return `Three clean days. Good. Now the part that isn't arithmetic. There's a man in Cell ${m?.cell ?? '?'}, ${m ? U(g).nameOf(m) : 'a man'}. ${U(g).ini.giveStory().need} Find him. Give him something it costs you to give. Don't tell him where it came from, and don't come back and tell me what it was.`;
+        },
+        options: [bye('Alright, Sol.'), { text: (g) => (U(g).s.init?.stage === 'beat' ? 'Take a beating for Brick\'s snack cakes? No.' : 'I\'m not a charity, Sol.'), next: 'test_no' }],
+      },
+      test_no: { text: 'Then it isn\'t your season. That\'s alright. It\'s a long year, and I\'m not going anywhere.', do: (g) => U(g).ini.fail('Sol goes back to his weeding. Not angry. That\'s worse.', -5, 3), options: [bye()] },
+      init_brag: { text: 'He told me. Not because you asked him to. Because you wanted him to. Then it was a purchase, son, not a gift. ...Come back next season. I mean that kindly.', mood: 'sad', do: (g) => U(g).ini.fail('Sol unties the twine he\'d already cut for you and puts it back in his pocket.', -6, 4), options: [bye()] },
+      init_done: { text: (g) => `${U(g).s.init?.stage === 'done' && !U(g).s.init?.who ? 'Brick came by the garden. He said, "Your new one\'s soft." That is the nicest thing Brick has ever said about anybody. ' : ''}Hold out your wrist. ...It's garden twine. It isn't much. Neither are we, one at a time. Welcome to the Old Heads, brother.`, mood: 'happy', do: (g) => U(g).join('count'), options: [bye('Thank you, Sol.')] },
       leave: { text: 'You can take the twine off any time. We\'ll still nod at you in the yard. That\'s how it works with us.', options: [{ text: 'Take it off.', do: (g) => U(g).leave('count', 'No hard feelings. Sol means it.'), next: null }, bye('No. Not yet.')] },
       brick: {
         text: 'Viktor and I have an arrangement older than you. I don\'t ask often. ...Alright. I\'ll walk over to the weights after supper and tell him the matter\'s closed. He\'ll do it, because he likes owing me less than he likes Brick\'s knuckles. You\'ll owe me something too, someday. I\'ll know what it is when I see it.',
@@ -210,11 +229,32 @@ export const FX_DIALOGUE: Record<string, DTree> = {
       paid: { text: 'And that\'s a zero. I do enjoy a zero.', mood: 'happy', options: [bye()] },
       notyet: { text: (g) => (U(g).s.initFail.table || 0) > g.day ? 'You lost my parcel. People who lose my parcels wait a while before they get another one.' : 'A place in the Syndicate is earned by being boring and reliable for long enough that we forget you\'re new. Run errands. Pay on time. Then ask.', options: [bye()] },
       join: {
-        text: 'Here. Don\'t open it. Keep it two nights — in your desk, in your pocket, I don\'t care. Shakedowns, frisks, curious cellmates: your problem. Bring it back intact and you\'re in the Syndicate. Lose it, and you\'re a man who lost something of Viktor\'s.',
-        options: [{ text: 'Two nights. Fine.', do: (g) => U(g).startInit('table'), next: null }, bye('Let me think about it.')],
+        text: 'Two ways in, and I\'m obliged to describe both. One: Viktor has an account that\'s gone bad — a man who owes forty dollars and believes "next week" is a currency. Collect it. Whatever happens after that, happens, and Viktor will be watching what you do. Two: hold a parcel for me for two nights. That\'s the door for men who\'d rather not find out what they\'re capable of. Viktor shakes hands either way. He just shakes some of them harder.',
+        options: [
+          { text: 'Give me the collection.', do: (g) => U(g).startInit('table', 'hit'), next: null },
+          { text: 'I\'ll hold the parcel.', do: (g) => U(g).startInit('table', 'parcel'), next: null },
+          bye('Let me think about it.'),
+        ],
       },
-      init_wait: { text: 'Two nights. The parcel won\'t hatch if you stare at it.', options: [bye()] },
-      init_done: { text: '...Tape\'s crooked the same way I left it. Good. It was soap, by the way. Wrapped around a bolt. The weight is the point. Viktor will want to shake your hand. Red thread — on the sleeve, not the wrist. The dock children do wrists.', mood: 'happy', do: (g) => U(g).join('table'), options: [bye('Thanks, Clerk.')] },
+      init_wait: { text: (g) => { const s = U(g).s.init, m = U(g).ini.byKey(s?.who); if (s?.stage === 'collect') return `Forty dollars. ${m ? U(g).nameOf(m) : 'Him'}, Cell ${m?.cell ?? '?'}. He's not hard to find. He's just hard to get money out of.`; if (s?.stage === 'shank') return `${m ? U(g).nameOf(m) : 'He'} showers last, after everyone's gone to supper, because he thinks being alone is safe. Educate him. ${g.has('shiv') ? '' : 'And find yourself something with a point.'}`; return 'Two nights. The parcel won\'t hatch if you stare at it.'; }, options: [bye()] },
+      hit_brief: {
+        text: (g) => { const s = U(g).s.init!, m = U(g).ini.byKey(s.who), n = m ? U(g).nameOf(m) : 'He'; return `${s.paidFor ? 'You paid it yourself. Generous. I\'ll log it. But Viktor never wanted the forty dollars.' : 'Of course he can\'t.'} I'll be plain, because Viktor prefers it. The debt was never the point. Somebody has to be the reason the next man pays on time. ${n}, in the showers. He showers last. Not the face — Viktor isn't a savage. Low, under the ribs. A transfer to the mainland, not a funeral. You understand the difference? Good. It's an important difference. Tonight or tomorrow.`; },
+        options: [
+          { text: 'Give me the blade.', do: (g) => { const s = U(g).s.init!; s.stage = 'shank'; s.aday = g.day + 1; g.give('shiv'); U(g).log('The Clerk handed you a sharpened toothbrush.'); }, next: 'hit_blade' },
+          { text: 'I\'ll make my own.', do: (g) => { const s = U(g).s.init!; s.stage = 'shank'; s.aday = g.day + 1; s.ownBlade = true; }, next: 'hit_own' },
+          { text: 'I\'m not stabbing a man over forty dollars.', next: 'hit_flinch' },
+        ],
+      },
+      hit_blade: { text: '(He slides a toothbrush across the table. Somebody has spent a long time turning the handle into a point.) Don\'t get caught with it. If you\'re caught with it, it\'s yours. It was always yours.', options: [bye()] },
+      hit_own: { text: 'Self-reliance. Viktor will like that. Scrap and tape, anywhere with a little privacy. Don\'t get caught making it, either.', mood: 'happy', options: [bye()] },
+      hit_flinch: {
+        text: 'No? ...No. Some men aren\'t built for it, and it\'s cheaper for everybody to learn that now. There\'s still the parcel, if you want a way in. Viktor will know which door you came through.',
+        options: [
+          { text: 'I\'ll hold the parcel.', do: (g) => { const s = U(g).s.init!; s.stage = undefined; s.who = undefined; s.alt = true; s.day = g.day; g.give('parcel'); g.notify('Hold the Clerk\'s parcel for two nights. Viktor will hear you flinched.', 'warn'); }, next: null },
+          { text: 'Forget the whole thing.', do: (g) => U(g).ini.fail('The Clerk closes his ledger on your name. Gently. That\'s the worst part.', -6, 3), next: null },
+        ],
+      },
+      init_done: { text: (g) => { const s = U(g).s.init; if (s?.alt) return '...Tape\'s crooked the same way I left it. Good. It was soap, by the way. Wrapped around a bolt. The weight is the point. Viktor will shake your hand. Briefly. Red thread — on the sleeve, not the wrist. The dock children do wrists.'; if (s?.caught) return 'You did it in front of a guard. Viktor says a man who does Viktor\'s work in front of the State is either brave or stupid, and he can use both, sparingly. Red thread. On the sleeve.'; return '(He writes something in his ledger and closes it.) It\'s done, and it\'s quiet. Viktor would like to shake your hand. He will shake it firmly, which from Viktor is a speech. Red thread — on the sleeve, not the wrist. The dock children do wrists.'; }, mood: 'happy', do: (g) => U(g).join('table'), options: [bye('Thanks, Clerk.')] },
       leave: { text: 'You can leave the Syndicate. The Syndicate doesn\'t leave you — your debts, your favours, your name in my head. All still there. But fine.', options: [{ text: 'Pull the red thread.', do: (g) => { U(g).leave('table', 'The Clerk crosses something out.'); U(g).adjust('table', -20, 'you walked away from the Syndicate'); }, next: null }, bye('Forget it.')] },
       ferry: { text: 'Viktor knows. I know. The warden pays in a currency we can\'t spend in here, so we don\'t compete. That\'s the whole of it. ...You want my professional opinion? The man keeps two sets of books. Everybody who steals keeps two sets of books. The real one is always somewhere sentimental.', do: (g) => { g.flags.clerk_ferry = true; }, options: [bye()] },
       ...jobNodes('table', { give: 'One small thing.', wait: 'Still outstanding:', paid: 'Logged. You\'re accumulating a reputation for reliability. It accrues interest too.', none: 'Nothing today. Reliability includes not asking twice.' }),

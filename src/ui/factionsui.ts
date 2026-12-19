@@ -9,6 +9,7 @@ import { drawPortrait } from '../render/people';
 import { itemIcon } from './icons';
 import { EVENT_NAMES, EventId } from '../game/events';
 import { MARKETS } from '../game/economy';
+import { crewFrame, crewChips, renderCrewSection } from './crewui';
 
 const CSS = `
 .fx-status { position:absolute; left:16px; width:250px; display:flex; flex-direction:column; gap:4px; }
@@ -69,6 +70,7 @@ export function fxFrame(hud: any, g: Game) {
   const dt = Math.min(0.05, (now - st.last) / 1000); st.last = now;
   st.chipT -= dt;
   if (st.chipT <= 0) { st.chipT = 0.2; updateChips(hud, st, g); }
+  crewFrame(hud, g);
 }
 
 /** The smuggled drop bag, drawn in world space by the renderer (y-sorted with everything else). */
@@ -98,7 +100,8 @@ function updateChips(hud: any, st: FxState, g: Game) {
   const chips: string[] = [];
   const chip = (c: string, h: string, sub = '') => chips.push(`<div class="fx-chip" style="--c:${c}">${h}${sub ? `<small>${sub}</small>` : ''}</div>`);
   if (s.joined) chip(FACTIONS[s.joined].accent, `${FACTIONS[s.joined].name} · member`, s.hit ? 'Somebody has a grudge. Stay near your crew.' : '');
-  else if (s.init) chip(FACTIONS[s.init.fid].accent, `Initiation · ${FACTIONS[s.init.fid].name}`, s.init.ready ? `Done — see ${FACTIONS[s.init.fid].leader === 'viktor' ? 'the Clerk' : FACTIONS[s.init.fid].leaderName.split('"')[1] || 'their leader'}.` : s.init.fid === 'count' ? `${s.init.clean}/3 clean days` : s.init.fid === 'table' ? `Hold the parcel until Day ${s.init.day + 2}` : 'Drop a Syndicate man in the yard');
+  else if (s.init) chip(FACTIONS[s.init.fid].accent, `Initiation · ${FACTIONS[s.init.fid].name}`, u.ini.chip());
+  for (const c of crewChips(g)) chip(c.c, c.h, c.sub);
   if (s.job) chip(FACTIONS[s.job.fid].accent, `Errand · ${FACTIONS[s.job.fid].short}${s.job.done ? ' · done' : ''}`, s.job.done ? 'Go back and get paid.' : s.job.kind === 'lookout' ? `${s.job.text} (${Math.floor(s.job.progress)}/30 min)` : s.job.text);
   if (s.debt) chip('#d4503f', `Owe the Clerk $${s.debt.owed}`, s.debt.strikes ? `${s.debt.strikes} missed · due ${u.eco.dueText()}` : `due ${u.eco.dueText()}`);
   if (s.snitch > 0) chip('#d4503f', 'Labelled a snitch', 'Inmates talk about you. Some want you hurt.');
@@ -131,6 +134,7 @@ export function renderFactionsTab(g: Game, c: HTMLElement) {
   ensureCss();
   const u = g.uw, s = u.s;
   c.appendChild(el('div', 'desc', 'Greywater runs on three crews and a lot of cigarettes. You don\'t have to join anybody — but everybody notices who you stand next to. Standing rises with favours, trade and errands; it falls when you hit their people, take what\'s theirs, or talk to guards. Members wear their colour on the sleeve.'));
+  renderCrewSection(g, c);
   for (const f of FIDS) {
     const F = FACTIONS[f], v = s.stand[f];
     const row = el('div', 'fx-fac'); row.style.setProperty('--c', F.accent);

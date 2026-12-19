@@ -7,7 +7,7 @@ export type Outfit = 'inmate' | 'guard' | 'captain' | 'nurse' | 'warden' | 'civi
 export interface Appearance {
   skin: string; hairStyle: number; hairColor: string; facial: number; build: number; mark: number;
   outfit: Outfit; number?: string; accent?: string;
-  /** gang ink: 'table' (spade + NSS), 'pier' (anchor + 9 on the neck), 'count' (tally marks) */
+  /** gang ink: 'table' (spade + NSS), 'pier' (anchor + 9 on the neck), 'count' (tally marks), or your own crew: 'c:<design>:<INITIALS>' */
   ink?: string;
 }
 
@@ -924,11 +924,12 @@ function drawArms(ctx: CanvasRenderingContext2D, ap: Appearance, o: Look, B: Bod
   if (o.sleeve === 'long') strokeAll(cloth, w, (q, e) => P3(q.a, e, q.b));
   else if (o.sleeve === 'rolled') {
     strokeAll(skin, w2, (q, e) => P2(e, q.b));
-    if (ap.ink === 'table' || ap.ink === 'count') { // forearm ink
+    if (ap.ink === 'table' || ap.ink === 'count' || ap.ink?.startsWith('c:')) { // forearm ink
       const INK = far ? 'rgba(22,30,52,0.45)' : 'rgba(22,30,52,0.62)';
       each((q, e) => {
         const m = lerpP(e, q.b, 0.42), dx = q.b[0] - e[0], dy = q.b[1] - e[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
         if (ap.ink === 'table') { ctx.fillStyle = INK; ctx.beginPath(); ctx.ellipse(m[0], m[1], w2 * 0.32, w2 * 0.38, Math.atan2(dy, dx), 0, PI * 2); ctx.fill(); }
+        else if (ap.ink !== 'count') { const r = w2 * 0.34; ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(m[0] + nx * r, m[1] + ny * r); ctx.lineTo(m[0] + dx / L * r, m[1] + dy / L * r); ctx.lineTo(m[0] - nx * r, m[1] - ny * r); ctx.lineTo(m[0] - dx / L * r, m[1] - dy / L * r); ctx.fill(); } // your crew's mark
         else { ctx.strokeStyle = INK; ctx.lineWidth = 0.35; ctx.beginPath(); for (let k = 0; k < 3; k++) { const c = lerpP(e, q.b, 0.3 + k * 0.1); ctx.moveTo(c[0] - nx * w2 * 0.35, c[1] - ny * w2 * 0.35); ctx.lineTo(c[0] + nx * w2 * 0.35, c[1] + ny * w2 * 0.35); } ctx.stroke(); }
       });
     }
@@ -1942,6 +1943,18 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, ap: Appearance, size
   ctx.restore();
 }
 
+/** A self-made crew's tattoo design, centred on x, top at y (≈14px tall at s=1). Also used by the founding screen. */
+export function drawCrewMark(ctx: CanvasRenderingContext2D, design: string, x: number, y: number, s: number) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  if (design === 'crown') { ctx.moveTo(-6, 12); ctx.lineTo(-6, 4); ctx.lineTo(-3, 8); ctx.lineTo(0, 1); ctx.lineTo(3, 8); ctx.lineTo(6, 4); ctx.lineTo(6, 12); ctx.closePath(); ctx.stroke(); ctx.fillRect(-6, 11, 12, 2); }
+  else if (design === 'star') { for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 4 / 5; const px = Math.cos(a) * 6.5, py = 7 + Math.sin(a) * 6.5; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); } ctx.closePath(); ctx.stroke(); }
+  else if (design === 'dagger') { ctx.moveTo(0, 0); ctx.lineTo(1.6, 3); ctx.lineTo(1.2, 9); ctx.lineTo(-1.2, 9); ctx.lineTo(-1.6, 3); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(-4.5, 9.4); ctx.lineTo(4.5, 9.4); ctx.moveTo(0, 9.4); ctx.lineTo(0, 13.5); ctx.stroke(); }
+  else if (design === 'lock') { ctx.arc(0, 5.5, 3.4, Math.PI, 0); ctx.stroke(); ctx.fillRect(-5, 5.5, 10, 8); }
+  else { ctx.strokeRect(-6.5, 3, 6, 6); ctx.strokeRect(0.5, 5, 6, 6); ctx.fillRect(-4.2, 5.2, 1.6, 1.6); ctx.fillRect(2.7, 7.2, 1.6, 1.6); } // dice: snake eyes
+  ctx.restore();
+}
+
 /** Gang ink on the neck of a portrait (the forearm isn't in frame, so every crew's mark shows here). */
 function drawInkPortrait(ctx: CanvasRenderingContext2D, ink: string, nw: number) {
   ctx.save();
@@ -1956,6 +1969,10 @@ function drawInkPortrait(ctx: CanvasRenderingContext2D, ink: string, nw: number)
   } else if (ink === 'table') { // spade with NSS beside it
     ctx.beginPath(); ctx.moveTo(x, y0); ctx.bezierCurveTo(x + 7, y0 + 5, x + 6.5, y0 + 10.5, x + 1.6, y0 + 9.6); ctx.lineTo(x + 2.5, y0 + 13.5); ctx.lineTo(x - 2.5, y0 + 13.5); ctx.lineTo(x - 1.6, y0 + 9.6); ctx.bezierCurveTo(x - 6.5, y0 + 10.5, x - 7, y0 + 5, x, y0); ctx.fill();
     ctx.font = '700 7px Oswald, sans-serif'; ctx.textAlign = 'left'; ctx.fillText('NSS', x + 7, y0 + 11);
+  } else if (ink.startsWith('c:')) { // your own crew: design + initials
+    const [, design, init] = ink.split(':');
+    drawCrewMark(ctx, design, x, y0, 1);
+    ctx.font = '700 7px Oswald, sans-serif'; ctx.textAlign = 'left'; ctx.fillText((init || '').slice(0, 4), x + 7.5, y0 + 11);
   } else if (ink === 'count') { // tally marks: years inside
     ctx.lineWidth = 1.5; ctx.beginPath();
     for (let k = 0; k < 4; k++) { ctx.moveTo(x - 6 + k * 3.4, y0 + 1); ctx.lineTo(x - 6 + k * 3.4, y0 + 13); }
