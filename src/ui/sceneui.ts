@@ -1,4 +1,5 @@
 /** DOM overlay for in-engine cutscenes: letterbox bars, subtitles, fades, title and document cards. */
+import { pt } from './glyphs';
 
 const CSS = `
 .scn { position: absolute; inset: 0; pointer-events: none; z-index: 40; }
@@ -43,7 +44,7 @@ export class SceneUI {
     if (this.root && this.root.isConnected) return this.root;
     if (!styled) { const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); styled = true; }
     const r = document.createElement('div'); r.className = 'scn';
-    r.innerHTML = '<div class="alarm"></div><div class="bar top"></div><div class="bar bot"></div><div class="fade"></div><div class="ttl"></div><div class="doc"></div><div class="sub"></div><div class="skip">Space · skip &nbsp; E · next line</div>';
+    r.innerHTML = '<div class="alarm"></div><div class="bar top"></div><div class="bar bot"></div><div class="fade"></div><div class="ttl"></div><div class="doc"></div><div class="sub"></div><div class="skip">' + pt('Space · skip &nbsp; E · next line', '{square} skip &nbsp; {cross} next line') + '</div>';
     (document.getElementById('ui') || document.body).appendChild(r);
     this.root = r;
     this.fadeEl = r.querySelector('.fade')!; this.subEl = r.querySelector('.sub')!; this.ttlEl = r.querySelector('.ttl')!; this.docEl = r.querySelector('.doc')!; this.skipEl = r.querySelector('.skip')!;

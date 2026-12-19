@@ -440,16 +440,17 @@ export class Game {
     if (input.down('s', 'arrowdown')) my += 1;
     if (input.down('a', 'arrowleft')) mx -= 1;
     if (input.down('d', 'arrowright')) mx += 1;
+    if (input.move.x || input.move.y) { mx = input.move.x; my = input.move.y; } // analog stick, length 0..1
     const run = input.down('shift') && this.needs.energy > 5;
     const len = Math.hypot(mx, my);
     p.moving = len > 0;
     if (len) {
-      mx /= len; my /= len;
+      mx /= Math.max(1, len); my /= Math.max(1, len);
       const fitBonus = 1 + this.stats.fit / 250 + (this.profile.backstory === 'driver' ? 0.08 : 0);
       const spd = p.speed * (run ? 1.55 : 1) * fitBonus * (this.needs.energy < 15 ? 0.75 : 1);
       this.moveBy(p, mx * spd * dt, my * spd * dt);
       p.dir = Math.atan2(my, mx);
-      p.walk += dt * (run ? 14 : 9);
+      p.walk += dt * (run ? 14 : 9) * Math.max(0.45, Math.min(1, len));
       if (run) {
         this.needs.energy = clamp(this.needs.energy - dt * 0.5, 0, 100);
         const t = this.map.get(Math.floor(p.x / TILE), Math.floor(p.y / TILE));

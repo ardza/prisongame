@@ -7,6 +7,8 @@ import { HUD } from './ui/hud';
 import { Game, Profile } from './game/game';
 import { Renderer } from './render/renderer';
 import { arrivalScene } from './game/scenes';
+import { initPad, padConfirm, padSettingsRows, padSwallow } from './ui/padnav';
+import { pt } from './ui/glyphs';
 
 const ui = document.getElementById('ui')!;
 const bgCanvas = document.getElementById('bg') as HTMLCanvasElement;
@@ -17,6 +19,7 @@ const saveSettings = () => localStorage.setItem('greywater_settings', JSON.strin
 
 let bg: MenuBackground | null = null;
 let running: { game: Game; hud: HUD; renderer: Renderer; raf: number } | null = null;
+initPad({ ui, input, settings, running: () => running, pause: () => { if (running && !running.hud.modal) running.hud.pause(running.game, () => settingsPanel(() => {})); } });
 
 function showBG(variant: 'menu' | 'ferry' = 'menu') {
   gameCanvas.style.display = 'none'; bgCanvas.style.display = 'block';
@@ -37,7 +40,7 @@ function mainMenu() {
   let saveInfo = '';
   if (hasSave) { try { const s = JSON.parse(localStorage.getItem('greywater_save')!); saveInfo = `${s.profile.name} · Day ${s.day}`; } catch { /* ignore */ } }
   add('Continue', saveInfo, () => { const s = JSON.parse(localStorage.getItem('greywater_save')!); startGame(s.profile, s); }, !hasSave);
-  add('New Sentence', '', () => { if (hasSave && !confirm('Start a new game? Your current save will be overwritten when you begin.')) return; ui.innerHTML = ''; showCreator(ui, (p) => intro(p), mainMenu); });
+  add('New Sentence', '', async () => { if (hasSave && !(await padConfirm('Start a new game? Your current save will be overwritten when you begin.', 'Start new'))) return; ui.innerHTML = ''; showCreator(ui, (p) => intro(p), mainMenu); });
   add('Settings', '', () => settingsPanel(mainMenu));
   add('Credits', '', credits);
   add('Quit', '', () => { window.close(); });
@@ -56,9 +59,10 @@ function settingsPanel(back: () => void) {
     <div class="settings-row"><span>Delete saved game</span><button class="btn" id="del">Delete</button></div>
     <div style="text-align:right;margin-top:20px"><button class="btn primary" id="done">Done</button></div>`;
   wrap.appendChild(p); ui.appendChild(wrap);
+  p.querySelector('#done')!.parentElement!.before(padSettingsRows(saveSettings));
   (p.querySelector('#zoom') as HTMLInputElement).oninput = (e) => { settings.zoom = parseFloat((e.target as HTMLInputElement).value); saveSettings(); if (running) running.renderer.cam.zoom = settings.zoom; };
   p.querySelector('#fs')!.addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
-  p.querySelector('#del')!.addEventListener('click', () => { if (confirm('Delete your save?')) { localStorage.removeItem('greywater_save'); wrap.remove(); back(); } });
+  p.querySelector('#del')!.addEventListener('click', async () => { if (await padConfirm('Delete your save?', 'Delete')) { localStorage.removeItem('greywater_save'); wrap.remove(); back(); } });
   p.querySelector('#done')!.addEventListener('click', () => { wrap.remove(); if (!running) back(); });
 }
 
@@ -85,7 +89,7 @@ function intro(profile: Profile) {
   const show = () => {
     if (i >= lines.length) { card.remove(); startGame(profile); return; }
     const [h, t] = lines[i];
-    card.innerHTML = `${h ? `<h1>${h}</h1>` : ''}<p style="animation-delay:.2s">${t}</p><div class="cont">Click to continue · Esc to skip</div>`;
+    card.innerHTML = `${h ? `<h1>${h}</h1>` : ''}<p style="animation-delay:.2s">${t}</p><div class="cont">${pt('Click to continue · Esc to skip', '{cross} continue · {circle} skip')}</div>`;
     i++;
   };
   card.onclick = show;
@@ -101,7 +105,7 @@ function startGame(profile: Profile, save?: any) {
   const hud = new HUD(ui);
   const game = new Game(profile, hud, save);
   hud.game = game;
-  hud.onClose = () => { input.pressed.clear(); input.keys.clear(); };
+  hud.onClose = () => { input.clear(); padSwallow(); };
   (hud as any).craft = (g: Game, b: boolean) => hud.inventory(g, b);
   const renderer = new Renderer(gameCanvas);
   renderer.cam.zoom = settings.zoom; renderer.cam.x = game.player.x; renderer.cam.y = game.player.y;
@@ -113,7 +117,7 @@ function startGame(profile: Profile, save?: any) {
     if (game.scene.active && !game.inMenu) {
       if (input.hit('escape', ' ')) game.scene.skip();
       else if (input.hit('e', 'enter') || input.clicked) game.scene.advance();
-      input.pressed.clear(); input.clicked = false; // don't let the skip key also punch / interact this frame
+      input.pressed.clear(); input.padPressed.clear(); input.clicked = false; // don't let the skip key also punch / interact this frame
     } else if (!game.inMenu && !game.ended) {
       if (input.hit('escape')) hud.pause(game, () => settingsPanel(() => {}));
       else if (input.hit('i', 'tab')) hud.inventory(game);
@@ -133,7 +137,7 @@ function startGame(profile: Profile, save?: any) {
   if (!save) {
     game.scene.play(arrivalScene(game, () => {
       hud.chapter(1, 'Fresh Fish', 'Every man is new once. Most of them only once.');
-      setTimeout(() => { if (!game.flags.met_jonah) game.notify('Your cellmate is waiting. Face him and press E to talk.'); }, 4800);
+      setTimeout(() => { if (!game.flags.met_jonah) game.notify(`Your cellmate is waiting. Face him and press ${pt('E', '{cross}')} to talk.`); }, 4800);
     }));
     game.autosave();
   }

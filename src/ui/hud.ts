@@ -10,6 +10,7 @@ import { itemIcon } from './icons';
 import { MAP_W, MAP_H, T, TILE } from '../world/map';
 import { FLOOR_COLORS } from '../render/textures';
 import { fxFrame, renderFactionsTab, shopPacksButton } from './factionsui';
+import { controlsHint, glyph, pt } from './glyphs';
 
 const SHOPS: Record<string, { title: string; items: { id: string; price: number; need?: (g: Game) => boolean }[]; buys?: boolean }> = {
   wrench: { title: 'Wrench\'s Workshop Stock', items: [
@@ -35,7 +36,7 @@ export class HUD implements UIHooks {
   constructor(root: HTMLElement) {
     this.root = root;
     this.hud = el('div', 'hud');
-    this.keys.innerHTML = '<b>WASD</b> move · <b>Shift</b> run · <b>E</b> interact · <b>Space</b> punch · <b>1-8</b> use item<br><b>I</b> inventory & crafting · <b>J</b> journal · <b>M</b> map · <b>Esc</b> pause · <b>Wheel</b> zoom';
+    this.keys.innerHTML = controlsHint();
     this.hud.append(this.sleepfx, this.clock, this.vitals, this.objectives, this.heat, this.hotbar, this.prompt, this.notes, this.busyEl, this.keys);
     root.appendChild(this.hud);
     window.addEventListener('keydown', (e) => { if (this.dlgKeys) this.dlgKeys(e.key); });
@@ -78,7 +79,7 @@ export class HUD implements UIHooks {
     }
     // prompt
     const it = g.computeInteract();
-    if (it && !this.modal) { this.prompt.classList.remove('hidden'); this.prompt.innerHTML = `<kbd>E</kbd>${it.label}`; }
+    if (it && !this.modal) { this.prompt.classList.remove('hidden'); this.prompt.innerHTML = `${glyph('interact')}${it.label}`; }
     else this.prompt.classList.add('hidden');
     this.sleepfx.classList.toggle('hidden', !g.player.sleeping);
     fxFrame(this, g);
@@ -166,7 +167,7 @@ export class HUD implements UIHooks {
   // ───────── cards / chapter / ending ─────────
   card(title: string, lines: string[], onDone?: () => void) {
     const c = el('div', 'card');
-    c.innerHTML = `<h1>${title}</h1>` + lines.map((l, i) => `<p style="animation-delay:${0.3 + i * 1.1}s">${l}</p>`).join('') + '<div class="cont">Click to continue</div>';
+    c.innerHTML = `<h1>${title}</h1>` + lines.map((l, i) => `<p style="animation-delay:${0.3 + i * 1.1}s">${l}</p>`).join('') + `<div class="cont">${pt('Click to continue', '{cross} Continue')}</div>`;
     const wrap = this.openModal(c, false);
     const done = () => { if (this.modal === wrap) this.closeModal(); onDone?.(); };
     setTimeout(() => c.addEventListener('click', done), 600);
