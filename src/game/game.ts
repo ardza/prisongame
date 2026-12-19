@@ -11,6 +11,7 @@ import { Input } from '../core/input';
 import { Cutscene } from './cutscene';
 import { jonahNightScene, ledgerScene, daylightScene, getawayScene } from './scenes';
 import { Underworld } from './underworld';
+import { Ambient } from './ambient';
 
 export interface Profile { name: string; number: string; backstory: string; ap: Appearance }
 export type Notice = 'info' | 'good' | 'warn' | 'bad';
@@ -64,6 +65,7 @@ export class Game {
   /** in-engine cutscenes (story beats); while active, player input is off */
   scene = new Cutscene(this);
   uw!: Underworld;
+  amb = new Ambient(this);
 
   constructor(public profile: Profile, public ui: UIHooks, save?: any) {
     const bs = BACKSTORIES.find((b) => b.id === profile.backstory) || BACKSTORIES[0];
@@ -399,6 +401,7 @@ export class Game {
     // npcs
     for (const p of this.people) if (p !== this.player && !p.hidden && !this.scene.owns(p)) this.updateNPC(p, dt);
     this.uw.update(dt);
+    this.amb.update(dt);
     // doors
     for (const d of this.map.doors) {
       if (d.forcedOpen) d.forcedOpen = Math.max(0, d.forcedOpen - dt);
@@ -851,6 +854,7 @@ export class Game {
     const cellSpot = () => { const c = this.map.cells[(p.cell || 1) - 1]; return { x: c.x + 1 + (p.id % 2), y: c.y + 1, tag: 'cell' }; };
     const pickSpot = (name: string) => { const arr = S[name]; if (!arr) return null; const s = arr[(p.id * 7 + Math.floor(this.time / 45)) % arr.length]; return { ...s, tag: name }; };
     if (p.kind === 'inmate') {
+      const ag = this.amb.goal(p); if (ag) return ag;
       const fg = this.uw.goal(p); if (fg) return fg;
       if (pr === 'lockdown' || pr === 'rollcall') return cellSpot();
       if (pr === 'meal') return t % 60 < 15 ? pickSpot('servingLine') : pickSpot('canteenSeat');
@@ -1009,6 +1013,7 @@ export class Game {
         break;
       }
       default: {
+        if (this.amb.guard(g, dt)) break;
         const r = g.route; if (!r || !r.length) break;
         const wp = r[g.routeI % r.length];
         if (this.walkTo(g, wp.x, wp.y, dt) || (g.path.length === 0 && g.stuck > 0.5)) { g.routeI++; g.idle = this.rng.range(0.5, 2); }

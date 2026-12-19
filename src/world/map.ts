@@ -157,13 +157,13 @@ export class WorldMap {
     D('text', 40.5, 20.2, 0, 0, { text: 'BLOCK A', color: WHITE, size: 11 });
     D('hatch', 39, 21, 3, 0.75, { color: PAINT });
     D('crack', 24.5, 16.2, 2, 1, { seed: 4 }); D('stain', 31, 16.3, 1.4, 0.8, { seed: 9 }); D('puddle', 19.6, 16.4, 1.2, 0.6, { seed: 3 });
-    D('floordrain', 29.5, 16.5);
+    D('floordrain', 29.5, 16.5); D('cardcrate', 21, 16);
     W('camera', 13, 18); W('vent', 39, 22);
 
     // ── Canteen ──
     W('menu', 50, 10, 2); W('sign', 47, 10, 2, { text: 'CANTEEN', color: '#2e4652' }); W('clock', 54, 10);
     W('poster', 56, 10, 1, { seed: 91, text: 'WASH' }); W('vent', 45, 10);
-    D('trash', 44, 21); D('trash', 44, 11); D('cooler', 59, 20);
+    D('trash', 44, 21); D('trash', 44, 11); D('cooler', 59, 20); D('trayrack', 44, 19.6);
     D('stain', 48.2, 14.3, 1, 0.6, { seed: 21 }); D('stain', 54.6, 17.2, 1, 0.6, { seed: 22 }); D('mat', 51.5, 21.2, 2, 0.7);
     // ── Kitchen ──
     W('hood', 61, 10, 2); W('hood', 64, 10, 2); W('pots', 63, 10); W('shelfcans', 66, 10, 2); W('pipes', 61, 22);
@@ -238,7 +238,8 @@ export class WorldMap {
     // ── Yard ──
     D('court', 60, 46, 16, 9);
     D('track', 38, 45, 19, 15);
-    D('bleacher', 61, 43, 8, 2); D('bleacher', 62, 55, 7, 2);
+    // grandstands: d.h is tiny (or negative) so seated NPCs sort in front; depth lives in `size` (see render/props.ts bleacherGeom)
+    D('bleacher', 61, 43.5, 8, -0.4, { size: 2.1, rot: 0 }); D('bleacher', 62, 55, 7, 0.05, { size: 2, rot: 1 });
     D('platerack', 24, 46, 1, 2); D('trash', 48, 50); D('trash', 37, 44); D('fountain', 36, 61);
     D('path', 0, 0, 0, 0, { pts: [56, 44.6, 57.6, 46.6, 59.6, 49.6], size: 0.9 });
     D('path', 0, 0, 0, 0, { pts: [47, 45.6, 46.6, 47.8, 46.2, 49.6], size: 0.8 });

@@ -732,15 +732,24 @@ export function drawDeco(c: C, d: Deco, t: number, dayl: number) {
     }
     case 'lumber': for (let i = 0; i < 4; i++) { const ly = y + 20 - i * 4; fr(c, 'rgba(0,0,0,0.2)', x + 3, ly + 2, w - 6, 5); fr(c, shade('#b8936a', r.range(-0.1, 0.06)), x + 2 + r.range(0, 4), ly, w - 8, 5, 0.8); fr(c, 'rgba(255,255,255,0.15)', x + 4, ly, w - 10, 0.8); } break;
     case 'drum': cyl(c, x + 16, y + 24, 8, 20, '#2f5c8f', '#26496f'); fr(c, 'rgba(0,0,0,0.25)', x + 8, y + 10, 16, 1.4); fr(c, 'rgba(0,0,0,0.25)', x + 8, y + 17, 16, 1.4); ell(c, '#151719', x + 13, y + 3, 1.6, 0.8); break;
-    case 'bleacher': {
-      const rows = 3, rowD = h / rows;
-      shadow(c, x + 2, y + 2, w - 4, h - 4, 0.25);
-      for (let i = 0; i < rows; i++) {
-        const lift = (rows - i) * 8;
-        for (let k = 0; k <= d.w; k += 2) fr(c, '#4a5055', x + 3 + k * TILE - (k === d.w ? 6 : 0), y + i * rowD + rowD - lift, 3, lift);
-        box(c, x + 2, y + i * rowD + 2, w - 4, rowD - 6, lift, '#b0b7bb', '#7d858a', { shadow: false, r: 1 });
-        fr(c, 'rgba(0,0,0,0.12)', x + 2, y + i * rowD + 2 - lift + (rowD - 6) / 2, w - 4, 0.7);
-      }
+    case 'bleacher': drawBleacher(c, d); break;
+    case 'trayrack': {
+      // tray return: steel cart with a stack of dirty trays and a slop bin
+      shadow(c, x + 3, y + 12, 26, 13);
+      for (const px of [x + 6, x + 26]) ell(c, '#1b1d1f', px, y + 26, 2.2, 1.5);
+      box(c, x + 3, y + 12, 26, 12, 13, '#b9c1c5', '#8a9499', { shadow: false });
+      for (let i = 0; i < 5; i++) { const ty = y - 1 - i * 2.2, ox = (i % 2) * 1.2; fr(c, '#7f898e', x + 6 + ox, ty + 1, 13, 2); fr(c, '#a7b0b4', x + 6 + ox, ty, 13, 1.6); }
+      ell(c, '#c2924c', x + 10, y - 11, 1.6, 1); ell(c, '#e6e0cc', x + 15, y - 11.5, 1.3, 0.8);
+      cyl(c, x + 24, y + 3, 4.5, 8, '#5d666b', '#3a2d22');
+      break;
+    }
+    case 'cardcrate': {
+      // upturned crate used as a card table in the corridor
+      box(c, x + 7, y + 12, 18, 12, 11, '#a8875a', '#7a6040', { r: 1 });
+      for (let i = 0; i < 3; i++) fr(c, 'rgba(60,40,20,0.35)', x + 7, y + 2 + i * 4, 18, 0.6);
+      const cards = ['#f2efe6', '#efe9dc', '#f6f2ea'];
+      for (let i = 0; i < 4; i++) { c.save(); c.translate(x + 11 + i * 3, y + 4 + (i % 2)); c.rotate((r.next() - 0.5) * 0.9); fr(c, cards[i % 3], -1.6, -2.2, 3.2, 4.4, 0.5); fr(c, i % 2 ? '#b0392b' : '#2a2d30', -0.5, -0.8, 1, 1); c.restore(); }
+      fr(c, '#3a5a7a', x + 19, y + 1, 4, 5, 0.8); fr(c, '#2f4a66', x + 19.5, y + 1.5, 3, 4, 0.5);
       break;
     }
     case 'platerack': {
@@ -968,4 +977,78 @@ export function drawWallDeco(c: C, wd: WallDeco, f: FaceGeom, t: number, minutes
     }
   }
   return null;
+}
+
+// ───────────────────────── bleachers ─────────────────────────
+/**
+ * Aluminium-and-timber grandstand. `d.size` is the depth in tiles (d.h is kept tiny so the
+ * renderer sorts the whole stand behind anyone sitting on it). `d.rot` 0 = faces south (rises
+ * toward the north), 1 = faces north. Geometry is shared with NPC seating (game/ambient.ts).
+ */
+export function bleacherGeom(d: Deco) {
+  const depth = (d.size ?? d.h) * TILE, n = 3, rowD = depth / n, south = !d.rot;
+  const rows: { y: number; lift: number }[] = [];
+  for (let i = 0; i < n; i++) rows.push({ y: d.y * TILE + i * rowD, lift: south ? 8 + (n - 1 - i) * 8 : 8 + i * 8 });
+  return { x: d.x * TILE, w: d.w * TILE, depth, rowD, south, rows };
+}
+/** Where a seated NPC's feet go (p.x, p.y) for each seat, plus the facing to sit with. */
+export function bleacherSeats(d: Deco): { x: number; y: number; dir: number; row: number }[] {
+  const G = bleacherGeom(d), out: { x: number; y: number; dir: number; row: number }[] = [];
+  G.rows.forEach((r, i) => {
+    // seat plank centre in screen space; the seated rig sits ~5px (facing down) / ~21px (facing up) above its anchor
+    const seatY = G.south ? r.y + G.rowD * 0.28 - r.lift : r.y + G.rowD * 0.72 - r.lift;
+    for (let sx = G.x + 18; sx <= G.x + G.w - 18; sx += 24) out.push({ x: sx, y: G.south ? seatY + 6 : seatY + 20, dir: G.south ? Math.PI / 2 : -Math.PI / 2, row: i });
+  });
+  return out;
+}
+function drawBleacher(c: C, d: Deco) {
+  const G = bleacherGeom(d), x = G.x, w = G.w, rd = G.rowD;
+  const STEEL = '#6b7479', STEEL_D = '#3d4448', ALU = '#c3cbcf', ALU_F = '#8d979c', WOOD = '#a27b52', WOOD_F = '#6e5136';
+  const yTop = d.y * TILE, yBot = yTop + G.depth;
+  shadow(c, x + 2, yTop + 2, w - 4, G.depth - 2, 0.32);
+  const legs: number[] = []; for (let k = x + 6; k <= x + w - 8; k += 46) legs.push(k); legs.push(x + w - 8);
+  const plank = (py: number, depth: number, h: number, top: string, front: string, wood: boolean) => {
+    // slatted board on the frame: top face, front lip, slat seams and a little wear
+    fr(c, front, x + 2, py + depth - h - 1, w - 4, Math.max(2, Math.min(h, 3.5)) + 1, 1);
+    fr(c, top, x + 2, py - h, w - 4, depth, 1.2);
+    const slats = wood ? 2 : 3;
+    for (let i = 1; i < slats; i++) fr(c, 'rgba(0,0,0,0.18)', x + 2, py - h + (depth * i) / slats, w - 4, 0.7);
+    fr(c, 'rgba(255,255,255,0.22)', x + 3, py - h, w - 6, 0.8);
+    if (wood) for (let k = 0; k < w - 10; k += 30) { fr(c, 'rgba(60,35,15,0.18)', x + 6 + k, py - h + 1, 0.8, depth - 2); fr(c, 'rgba(255,240,200,0.07)', x + 12 + k, py - h + 2, 10, 1); }
+    c.strokeStyle = OUT; c.lineWidth = 0.6; rr(c, x + 2, py - h, w - 4, depth + Math.min(h, 3.5), 1.2); c.stroke();
+  };
+  const frame = (yFront: number, h: number) => {
+    // open steel riser: legs from the ground up to the board, one diagonal brace per bay
+    for (const lx of legs) { fr(c, STEEL_D, lx, yFront - h, 3, h); fr(c, 'rgba(255,255,255,0.15)', lx, yFront - h, 0.8, h); }
+    if (h > 9) for (let i = 0; i + 1 < legs.length; i++) line(c, 'rgba(70,78,82,0.9)', 1.2, legs[i] + 2, yFront - 1, legs[i + 1] + 1, yFront - h + 3);
+    fr(c, STEEL, x + 2, yFront - h - 1, w - 4, 1.6);
+  };
+  if (G.south) {
+    // rows rise to the north: draw the tall back row first so lower rows overlap it
+    G.rows.forEach((r) => {
+      const seatD = rd * 0.5, footY = r.y + rd * 0.55, footD = rd * 0.45 - 1, footH = r.lift - 8;
+      frame(r.y + seatD, r.lift);
+      plank(r.y + 1, seatD - 1, r.lift, WOOD, WOOD_F, true);
+      if (footH > 1) frame(footY + footD, footH);
+      plank(footY, footD, Math.max(1.5, footH), ALU, ALU_F, false);
+    });
+    // rail along the back
+    const b = G.rows[0];
+    fr(c, STEEL_D, x + 2, b.y - b.lift - 12, 2, 12); fr(c, STEEL_D, x + w - 4, b.y - b.lift - 12, 2, 12);
+    fr(c, STEEL, x + 2, b.y - b.lift - 13, w - 4, 2);
+  } else {
+    // rows rise to the south: the back (nearest the camera) shows its steel bracing
+    G.rows.forEach((r) => {
+      const footD = rd * 0.45 - 1, footH = r.lift - 8, seatY = r.y + rd * 0.5, seatD = rd * 0.5 - 1;
+      if (footH > 1) frame(r.y + footD + 1, footH);
+      plank(r.y + 1, footD, Math.max(1.5, footH), ALU, ALU_F, false);
+      frame(seatY + seatD, r.lift);
+      plank(seatY, seatD, r.lift, WOOD, WOOD_F, true);
+    });
+    const b = G.rows[G.rows.length - 1];
+    for (const lx of legs) fr(c, STEEL_D, lx, yBot - b.lift - 1, 3, b.lift + 1);
+    fr(c, 'rgba(20,24,28,0.35)', x + 2, yBot - b.lift + 3, w - 4, b.lift - 3);
+    for (let i = 0; i + 1 < legs.length; i++) { line(c, STEEL, 1.3, legs[i] + 2, yBot - 1, legs[i + 1] + 1, yBot - b.lift + 3); line(c, STEEL, 1.3, legs[i] + 2, yBot - b.lift + 3, legs[i + 1] + 1, yBot - 1); }
+  }
+  void yBot;
 }
