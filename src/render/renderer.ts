@@ -4,6 +4,7 @@ import { wallFace, capPattern, razorCoil, waveTexture, fenceMesh, faceStyleFor, 
 import { FloorBaker, CH, WALL_B0, WALL_B1, PERIM_B0, PERIM_B1 } from './floorbake';
 import { drawProp, drawDeco, drawWallDeco } from './props';
 import { drawActor, personSortKey } from './people';
+import { drawDropBag, drawDropPulse } from '../ui/factionsui';
 import { fx } from './fx';
 import { clamp, shade, hash2 } from '../core/util';
 
@@ -87,6 +88,7 @@ export class Renderer {
       if (per.x < (x0 - 1) * TILE || per.x > (x1 + 1) * TILE || per.y < (y0 - 1) * TILE || per.y > (y1 + 2) * TILE) continue;
       list.push({ k: personSortKey(per), f: () => drawActor(ctx, per, g, this.t) });
     }
+    if (g.uw?.drop) list.push({ k: g.uw.drop.y, f: () => drawDropBag(ctx, g) });
     list.sort((a, b) => a.k - b.k);
     for (const it of list) it.f();
     fx.drawWorld(ctx, this);
@@ -94,6 +96,7 @@ export class Renderer {
     // ── lighting ──
     this.drawLighting(g, x0, x1, y0, y1);
     fx.drawEmissive(ctx, this);
+    drawDropPulse(ctx, g);
 
     // ── overhead UI in world space ──
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

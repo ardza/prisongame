@@ -16,7 +16,6 @@ const CSS = `
 .fx-chip small { display:block; color:var(--ink-dim); font-family:var(--body); letter-spacing:0; font-size:12px; }
 .fx-guardhint { position:absolute; bottom:136px; left:50%; transform:translateX(-50%); background:rgba(14,18,22,.8); border:1px solid var(--line); padding:4px 12px; font-size:13px; border-radius:3px; white-space:nowrap; font-family:var(--head); letter-spacing:.05em; }
 .fx-guardhint b { color:var(--amber); font-weight:500; }
-.fx-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .fx-fac { display:grid; grid-template-columns:96px 1fr 210px; gap:16px; padding:14px 10px; border-bottom:1px solid var(--line); border-left:4px solid var(--c); margin-bottom:6px; background:rgba(0,0,0,.18); }
 .fx-fac canvas { width:96px; height:96px; border-radius:2px; }
 .fx-fac h4 { margin:0; font-family:var(--head); font-size:20px; letter-spacing:.08em; text-transform:uppercase; }
@@ -48,8 +47,7 @@ const CSS = `
 .fx-trend.up { color:var(--red); } .fx-trend.down { color:var(--green); } .fx-trend.flat { color:var(--ink-faint); }
 `;
 
-const BUILD_W = [0.9, 1, 1.15, 1.12];
-interface FxState { cv: HTMLCanvasElement; status: HTMLElement; hint: HTMLElement; cam: { x: number; y: number }; last: number; zoom: number; zoomT: number; chipT: number }
+interface FxState { status: HTMLElement; hint: HTMLElement; chipT: number; last: number }
 const states = new WeakMap<object, FxState>();
 
 function ensureCss() {
@@ -57,70 +55,40 @@ function ensureCss() {
   const s = document.createElement('style'); s.id = 'fx-css'; s.textContent = CSS; document.head.appendChild(s);
 }
 
-/** Called every frame from HUD.update. */
+/** Called every frame from HUD.update. (Gang armbands are drawn on the sleeve by render/people.ts.) */
 export function fxFrame(hud: any, g: Game) {
   ensureCss();
   let st = states.get(hud);
   if (!st) {
-    const cv = document.createElement('canvas'); cv.className = 'fx-overlay';
     const status = el('div', 'fx-status'); const hint = el('div', 'fx-guardhint'); hint.style.display = 'none';
-    hud.hud.prepend(cv); hud.hud.append(status, hint);
-    st = { cv, status, hint, cam: { x: g.player.x, y: g.player.y - 16 }, last: performance.now(), zoom: 2, zoomT: 0, chipT: 0 };
+    hud.hud.append(status, hint);
+    st = { status, hint, chipT: 0, last: performance.now() };
     states.set(hud, st);
   }
   const now = performance.now();
   const dt = Math.min(0.05, (now - st.last) / 1000); st.last = now;
-  st.zoomT -= dt;
-  if (st.zoomT <= 0) { st.zoomT = 0.25; try { st.zoom = JSON.parse(localStorage.getItem('greywater_settings') || '{}').zoom || 2; } catch { st.zoom = 2; } }
-  st.cam.x += (g.player.x - st.cam.x) * Math.min(1, dt * 6);
-  st.cam.y += (g.player.y - 16 - st.cam.y) * Math.min(1, dt * 6);
-  drawOverlay(st, g, dt);
   st.chipT -= dt;
   if (st.chipT <= 0) { st.chipT = 0.2; updateChips(hud, st, g); }
 }
 
-function drawOverlay(st: FxState, g: Game, _dt: number) {
-  const cv = st.cv, dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const W = window.innerWidth, H = window.innerHeight;
-  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
-  const c = cv.getContext('2d')!;
-  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
-  if (g.ended || (g.ui as any).modal?.querySelector?.('.card')) return;
-  const z = st.zoom;
-  c.setTransform(dpr * z, 0, 0, dpr * z, dpr * (W / 2 - st.cam.x * z), dpr * (H / 2 - st.cam.y * z));
-  const vw = W / z / 2 + 40, vh = H / z / 2 + 60;
-  for (const p of g.people) {
-    const acc = p.ap.accent;
-    if (!acc || p.hidden || p.sleeping || p.ko > 0) continue;
-    if (p.ap.outfit !== 'inmate') continue;
-    if (Math.abs(p.x - st.cam.x) > vw || Math.abs(p.y - st.cam.y) > vh) continue;
-    const light = g.lightAt(p.x, p.y - 12);
-    const cx = Math.cos(p.dir), sy = Math.sin(p.dir);
-    const face = Math.abs(cx) > Math.abs(sy) ? (cx > 0 ? 'r' : 'l') : sy > 0 ? 'd' : 'u';
-    const walk = p.moving ? p.walk : 0;
-    const sw = Math.sin(walk) * (walk ? 1 : 0), arm = sw * 3.5;
-    const bw = BUILD_W[p.ap.build] ?? 1, tw = 16 * bw, ty = -19;
-    let ax: number, ay: number;
-    if (face === 'd') { ax = -tw / 2 - 3.5; ay = ty + 4.5 + arm * 0.4; }
-    else if (face === 'u') { ax = tw / 2 - 1.5; ay = ty + 4.5 - arm * 0.4; }
-    else { ax = -2.5 + arm; ay = ty + 4.5; }
-    c.globalAlpha = 0.35 + 0.65 * clamp(light * 1.3, 0, 1);
-    c.fillStyle = 'rgba(10,10,12,0.55)'; c.fillRect(p.x + ax - 0.6, p.y + ay - 0.6, 6.2, 4.4);
-    c.fillStyle = acc; c.fillRect(p.x + ax, p.y + ay, 5, 3.2);
-    c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(p.x + ax, p.y + ay, 5, 0.8);
-    c.fillStyle = acc; c.fillRect(p.x + ax + (face === 'u' || face === 'r' ? 3.6 : 0.2), p.y + ay + 3, 1.4, 2.6); // knot tail
-  }
-  c.globalAlpha = 1;
-  // the drop bundle
+/** The smuggled drop bag, drawn in world space by the renderer (y-sorted with everything else). */
+export function drawDropBag(c: CanvasRenderingContext2D, g: Game) {
   const d = g.uw.drop;
-  if (d) {
-    let x = d.x, y = d.y, h = 0;
-    if (g.time < d.land) { const f = clamp(d.t / 1.1, 0, 1); y = d.y + (1 - f) * 110; h = Math.sin(f * Math.PI) * 70; }
-    c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(x, y, 7, 3, 0, 0, 7); c.fill();
-    c.fillStyle = '#4a5866'; c.beginPath(); c.roundRect(x - 6, y - 8 - h, 12, 8, 3); c.fill();
-    c.fillStyle = '#2f3a45'; c.fillRect(x - 1, y - 8 - h, 2, 8);
-    if (g.time >= d.land) { const pu = (performance.now() / 600) % 1; c.strokeStyle = `rgba(224,164,58,${0.6 * (1 - pu)})`; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y - 4, 8 + pu * 14, 0, 7); c.stroke(); }
-  }
+  if (!d) return;
+  let y = d.y, h = 0;
+  if (g.time < d.land) { const f = clamp(d.t / 1.1, 0, 1); y = d.y + (1 - f) * 110; h = Math.sin(f * Math.PI) * 70; }
+  const x = d.x;
+  c.fillStyle = 'rgba(8,10,16,0.3)'; c.beginPath(); c.ellipse(x + 1, y + 0.5, 7, 3, 0, 0, 7); c.fill();
+  c.fillStyle = '#4a5866'; c.beginPath(); c.roundRect(x - 6, y - 8 - h, 12, 8, 3); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(x - 4.5, y - 7.6 - h, 9, 1);
+  c.fillStyle = '#2f3a45'; c.fillRect(x - 1, y - 8 - h, 2, 8);
+}
+/** Pulse ring that marks a landed drop; drawn after lighting so it reads at night. */
+export function drawDropPulse(c: CanvasRenderingContext2D, g: Game) {
+  const d = g.uw.drop;
+  if (!d || g.time < d.land) return;
+  const pu = (performance.now() / 600) % 1;
+  c.strokeStyle = `rgba(224,164,58,${0.6 * (1 - pu)})`; c.lineWidth = 1.2; c.beginPath(); c.arc(d.x, d.y - 4, 8 + pu * 14, 0, 7); c.stroke();
 }
 
 function updateChips(hud: any, st: FxState, g: Game) {
