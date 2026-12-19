@@ -123,8 +123,8 @@ export class Guide {
         if (!f.ledger) {
           const r = g.roomOf(g.player)?.id;
           if (r === 'warden') return this.spot(81, 11, 'Open the wall safe', 'Warden\'s Office');
-          if (r === 'guardroom') return this.spot(74, 17, 'Warden\'s door', 'Locked: key copy, or a pick at INT 35 — empty after lights-out');
-          return this.spot(71, 23, 'Guard Room door', 'Staff only — tailgate a guard, pick it (INT 25), or use a key');
+          if (r === 'guardroom') return this.spot(74, 17, 'Warden\'s door', 'Locked: key copy, or a pick at INT 50 — empty after lights-out');
+          return this.spot(71, 23, 'Guard Room door', 'Staff only — tailgate a guard (risky), pick it (INT 40), or use a key');
         }
         return null;
       }

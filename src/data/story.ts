@@ -49,7 +49,7 @@ export const CHAPTERS: Chapter[] = [
     objectives: [
       { id: 'moss', text: 'Talk to Moss', done: (g) => !!g.flags.moss_after },
       { id: 'photo', text: 'Search the old archive in the Library', done: (g) => g.has('photo') || !!g.flags.ledger },
-      { id: 'office', text: 'Get into the Warden\'s Office (key copy, lockpick at INT 35, or a well-timed door)', done: (g) => !!g.flags.entered_office || !!g.flags.ledger },
+      { id: 'office', text: 'Get into the Warden\'s Office (key copy, or a lockpick at INT 50)', done: (g) => !!g.flags.entered_office || !!g.flags.ledger },
       { id: 'ledger', text: 'Open the safe and take the ledger', done: (g) => !!g.flags.ledger },
     ],
     complete: (g) => !!g.flags.ledger },

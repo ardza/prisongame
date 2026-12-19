@@ -371,9 +371,42 @@ export class Game {
   // ───────────────────────── doors & collision ─────────────────────────
   /** staff/admin doors swing shut a moment after a guard walks through — a quick player can slip in behind */
   private tailgate = new Map<Door, number>();
+  /** doors whose current tailgate window has already rolled 'did the guard notice you' */
+  private tailgateRolled = new Set<Door>();
+  /** lock skill needed to pick staff (guard room, kitchen...) and admin (Warden's Office) doors */
+  static readonly PICK_INT = { staff: 40, admin: 50 };
+  /** slipping through behind a guard: he may hear the door twice and turn round */
+  private tailgateCheck(d: Door, cx: number, cy: number) {
+    const pl = this.player;
+    if (this.tailgateRolled.has(d) || this.disguised || pl.hidden) return;
+    if (Math.abs(pl.x - cx) > 18 || Math.abs(pl.y - 4 - cy) > 18) return;
+    this.tailgateRolled.add(d);
+    const g = this.people.filter((p) => p.kind === 'guard' && !p.hidden && !this.uw.guards.blind(p)).sort((a, b) => dist(a.x, a.y, cx, cy) - dist(b.x, b.y, cx, cy))[0];
+    if (!g || dist(g.x, g.y, cx, cy) > 4 * TILE) return;
+    const chance = clamp(0.55 - this.stats.cha / 250 - this.stats.fit / 400, 0.25, 0.55);
+    if (!this.rng.chance(chance)) return;
+    g.dir = Math.atan2(pl.y - g.y, pl.x - g.x);
+    g.alert = Math.max(g.alert, 0.7); g.gstate = 'investigate'; g.lastSeen = { x: pl.x, y: pl.y }; g.lostT = 0;
+    g.bark = this.rng.pick(['Hey — where do you think you\'re going?', 'Did that door just close twice?', 'Hold it. You don\'t work here.']); g.barkT = 2.4;
+  }
+  /** the Warden (and any staff) at a desk in a restricted room hits the panic button if he sees you in there */
+  private staffWitness(p: Person) {
+    const pl = this.player;
+    if (p.key !== 'calloway' || this.scene.active || this.flags.busting || pl.ko > 0 || this.disguised) return;
+    const r = this.roomOf(pl);
+    if (!r?.restricted || this.roomOf(p) !== r) return;
+    if (!this.canSee(p, pl.x, pl.y)) return;
+    if ((this.flags.wardenPanicT || 0) > this.time) return;
+    this.flags.wardenPanicT = this.time + 30;
+    p.dir = Math.atan2(pl.y - p.y, pl.x - p.x); p.bark = 'GUARDS! In my office!'; p.barkT = 3;
+    this.alarm = 4;
+    this.notify('The Warden saw you. Guards are coming!', 'bad');
+    const gs = this.people.filter((q) => q.kind === 'guard' && !q.hidden).sort((a, b) => dist(a.x, a.y, pl.x, pl.y) - dist(b.x, b.y, pl.x, pl.y)).slice(0, 3);
+    for (const q of gs) { q.gstate = 'chase'; q.alert = 1; q.idle = 0.4; q.lastSeen = { x: pl.x, y: pl.y }; q.lostT = 0; }
+  }
   canPass(p: Person, d: Door) {
     if (d.forcedOpen && d.forcedOpen > 0) return true;
-    if (p.kind === 'player' && (this.tailgate.get(d) || 0) > 0) return true;
+    if (p.kind === 'player' && d.lock !== 'admin' && (this.tailgate.get(d) || 0) > 0) return true; // the Warden's door has a closer and a deadbolt: no slipping in behind
     if (p.kind === 'guard' || p.kind === 'staff') return !(d.lock === 'cell' && d.locked && p.kind === 'staff');
     if (d.tag === 'kitchenDoor' && p.job === 'kitchen' && this.time % 1440 >= 420 && this.time % 1440 < 1140) return true;
     if (!d.locked) return true;
@@ -510,8 +543,12 @@ export class Game {
       if ((d.lock === 'staff' || d.lock === 'admin') && d.locked) {
         const tg = Math.max(0, (this.tailgate.get(d) || 0) - dt);
         const through = this.people.some((p) => (p.kind === 'guard' || p.kind === 'staff') && !p.hidden && Math.abs(p.x - cx) < 20 && Math.abs(p.y - 4 - cy) < 20);
-        this.tailgate.set(d, through ? 1.8 : tg);
-        if (tg > 0 || through) want = Math.max(want, 0.8);
+        this.tailgate.set(d, through ? 1.0 : tg);
+        if (!through && tg <= 0) this.tailgateRolled.delete(d);
+        if (d.lock !== 'admin' && (tg > 0 || through)) {
+          want = Math.max(want, 0.8);
+          this.tailgateCheck(d, cx, cy);
+        }
       }
       d.open += (want - d.open) * Math.min(1, dt * 8);
     }
@@ -655,14 +692,16 @@ export class Game {
     if (this.canPass(this.player, d)) return null;
     if (d.lock === 'cell' && this.has('lockpick')) return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 3.5, () => { d.forcedOpen = 4; if (this.rng.chance(0.15)) { this.take('lockpick'); this.notify('The lockpick snapped — but the door is open.', 'warn'); } }, true) };
     if (d.lock === 'staff' && this.has('lockpick')) {
-      if (this.stats.int < 25) return { label: 'Pick the lock (needs INT 25)', fn: () => this.notify('Staff locks are tougher than cell doors. Study more (INT 25) — or wait for a guard to open it and slip through behind.', 'warn') };
-      return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 4.5, () => { d.forcedOpen = 4; if (this.rng.chance(0.2)) { this.take('lockpick'); this.notify('The lockpick snapped — but the door is open.', 'warn'); } }, true) };
+      const need = Game.PICK_INT.staff;
+      if (this.stats.int < need) return { label: `Pick the lock (needs INT ${need})`, fn: () => this.notify(`Staff locks are tougher than cell doors. Study more (INT ${need}), or slip through behind a guard. He might turn round.`, 'warn') };
+      return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 7, () => { d.forcedOpen = 4; if (this.rng.chance(0.2)) { this.take('lockpick'); this.notify('The lockpick snapped — but the door is open.', 'warn'); } }, true) };
     }
     if (d.lock === 'admin' && this.has('lockpick')) {
-      if (this.stats.int < 35) return { label: 'Pick the lock (needs INT 35)', fn: () => this.notify('This lock is beyond you. Study more (INT 35).', 'warn') };
-      return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 5, () => { d.forcedOpen = 5; this.flags.entered_office = true; }, true) };
+      const need = Game.PICK_INT.admin;
+      if (this.stats.int < need) return { label: `Pick the lock (needs INT ${need})`, fn: () => this.notify(`A deadbolt and a good lock. This is beyond you. Study more (INT ${need}), or find a key.`, 'warn') };
+      return { label: 'Pick the lock', fn: () => this.action('Picking the lock', 9, () => { d.forcedOpen = 5; this.flags.entered_office = true; }, true) };
     }
-    return { label: `${d.label || 'Door'} (locked)`, fn: () => { world.play('door.rattle', d.x * TILE + 16, d.y * TILE + 16); this.notify(d.lock === 'yard' ? 'The yard opens at 13:00.' : d.lock === 'cell' ? 'Locked until morning.' : d.lock === 'gate' ? 'The gate. Only a staff key opens it.' : 'Staff only. It swings open when a guard walks through — you could slip in behind one. Or pick it, or copy a key.'); } };
+    return { label: `${d.label || 'Door'} (locked)`, fn: () => { world.play('door.rattle', d.x * TILE + 16, d.y * TILE + 16); this.notify(d.lock === 'yard' ? 'The yard opens at 13:00.' : d.lock === 'cell' ? 'Locked until morning.' : d.lock === 'gate' ? 'The gate. Only a staff key opens it.' : d.lock === 'admin' ? `The Warden's door: a deadbolt and a door closer. Nobody slips in behind him. A copied key, or a lockpick and INT ${Game.PICK_INT.admin}.` : 'Staff only. It swings open when a guard walks through — you could slip in behind one. Or pick it, or copy a key.'); } };
   }
 
   private objInteract(o: Obj): { label: string; fn: () => void } | null {
@@ -1032,6 +1071,7 @@ export class Game {
     p.flashlight = p.kind === 'guard' && this.daylight() < 0.35 && (this.roomOf(p)?.indoor === false || !this.roomLightsOn(this.roomOf(p)));
 
     if (p.kind === 'guard') return this.updateGuard(p, dt);
+    if (p.kind === 'staff') this.staffWitness(p);
 
     if (p.hostile) {
       const d = dist(p.x, p.y, this.player.x, this.player.y);
@@ -1113,7 +1153,7 @@ export class Game {
     const illegal = (this.flags.illegalUntil || 0) > performance.now();
     if (illegal) return this.disguised && !close ? 0.6 : 2.5;
     if (this.disguised) return close ? 0.35 * (1 - this.stats.cha / 150) : 0;
-    if (r?.restricted) return 1.4;
+    if (r?.restricted) return 2.4; // a man in a staff area is the first thing a screw notices
     if (this.isLockdown() && !(r && r.id === `cell${pl.cell}`)) return 1.6;
     // out of your cell during a count: the missed count is the infraction; guards shout you home rather than chase (see Guide)
     if (this.hasHostileFight()) return 0.8;
