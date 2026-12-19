@@ -221,8 +221,10 @@ class Fx {
     const busy = g.busyT > 0 || p.sleeping || p.ko > 0;
     const tx = busy ? 0 : clamp(this.vx * 0.32, -44, 44), ty = busy ? 0 : clamp(this.vy * 0.26, -30, 30);
     this.lax += (tx - this.lax) * Math.min(1, dt * 2.2); this.lay += (ty - this.lay) * Math.min(1, dt * 2.2);
-    cam.x += (p.x + this.lax - cam.x) * Math.min(1, dt * 6);
-    cam.y += (p.y - 16 + this.lay - cam.y) * Math.min(1, dt * 6);
+    const f = g.scene?.focus; // cutscenes steer the camera
+    const fx_ = f ? f.x : p.x + this.lax, fy_ = f ? f.y : p.y - 16 + this.lay;
+    cam.x += (fx_ - cam.x) * Math.min(1, dt * (f ? 3 : 6));
+    cam.y += (fy_ - cam.y) * Math.min(1, dt * (f ? 3 : 6));
     // smooth zoom: anything outside (mouse wheel / settings) that sets cam.zoom becomes the target
     if (Math.abs(cam.zoom - this.zLast) > 1e-6) { this.zTarget = cam.zoom; cam.zoom = this.zLast; }
     this.zKick = Math.max(0, this.zKick - dt * 0.18);

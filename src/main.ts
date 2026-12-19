@@ -123,12 +123,6 @@ function startGame(profile: Profile, save?: any) {
     else if (hud.modal && input.hit('escape') && !hud.modal.querySelector('.card')) hud.closeModal();
     if (input.wheel) { renderer.cam.zoom = Math.max(1.25, Math.min(3.5, renderer.cam.zoom - input.wheel * 0.25)); settings.zoom = renderer.cam.zoom; saveSettings(); }
     game.update(dt, input);
-    // cutscene camera: pre-compensate the renderer's player-follow lerp so the camera lands on the scene focus
-    const f = game.scene.focus;
-    if (f) {
-      const k = Math.min(1, dt * 6);
-      if (k < 1) { renderer.cam.x = (f.x - k * game.player.x) / (1 - k); renderer.cam.y = (f.y - k * (game.player.y - 16)) / (1 - k); }
-    }
     renderer.render(game, dt);
     if (!game.ended) hud.update(game);
     input.endFrame();
